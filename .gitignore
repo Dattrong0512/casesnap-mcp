@@ -1,4 +1,4 @@
-# --- secrets & local config ---
+# --- secrets, credentials & local agent auth ---
 .env
 .env.*
 !.env.example
@@ -14,14 +14,37 @@
 *.key
 *.pfx
 *.p12
+*.jks
+*.keystore
+*.kdbx
+*.ppk
 *.secret
 *.secrets
 *.token
 *.har
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.npmrc
+.netrc
+.pypirc
+.git-credentials
+**/.aws/
+**/.azure/
+**/service-account*.json
+**/client_secret*.json
+**/login-profiles/
+**/login-keys/
 **/.codex/
+**/codex-home/
 **/.claude/settings.local.json
 **/.claude/worktrees/
+**/.claude/.credentials.json
 **/.claude.json
+CLAUDE.local.md
+**/CLAUDE.local.md
+AGENTS.override.md
+**/AGENTS.override.md
 
 # --- runtime data & databases ---
 data/
@@ -31,6 +54,7 @@ artifacts/
 logs/
 /runtime/
 /sessions/
+/worktrees/
 *.db
 *.db-wal
 *.db-shm
@@ -38,6 +62,8 @@ logs/
 *.sqlite3
 *.sqlite-wal
 *.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
 
 # --- build outputs & generated frontend/desktop ---
 **/bin/
@@ -60,7 +86,8 @@ casesnap-mcp-*.tar.gz
 *.nupkg
 *.snupkg
 
-# --- tests, prototypes & local tooling ---
+# --- tests, legacy prototypes & local tooling ---
+preview/
 **/test-results/
 **/playwright-report/
 **/TestResults/
@@ -68,9 +95,10 @@ casesnap-mcp-*.tar.gz
 **/*.pyc
 *.trx
 coverage/
-preview/screenshots/
 .codegraph/
 .serena/
+.testagent/
+graphify-out/
 .vscode/
 .idea/
 .vs/

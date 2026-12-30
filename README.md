@@ -31,7 +31,7 @@ A local MCP server with a React + Electron desktop app (system tray included) th
 
 ## Install
 
-1. Download and run `casesnap-mcp-setup.exe` from [the latest release](https://github.com/Dattrong0512/casesnap-mcp/releases/latest) to install and connect your AI clients. *(Unsigned build; SmartScreen may warn.)*
+1. Download and run `casesnap-mcp-desktop-1.1.0-win-x64.exe` (or backend-only `casesnap-mcp-setup.exe`) from [the latest release](https://github.com/Dattrong0512/casesnap-mcp/releases/latest). *(Unsigned build; SmartScreen may warn.)*
 2. With your app running locally, send this prompt to your AI agent:
 
 > Use casesnap-mcp to test ticket AUTH-123 on http://localhost:5173, create the test cases, and collect evidence.

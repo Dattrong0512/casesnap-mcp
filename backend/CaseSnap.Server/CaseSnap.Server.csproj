@@ -10,7 +10,7 @@
 
   <ItemGroup>
     <Content Update="wwwroot/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Update="Assets/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <AssemblyMetadata Include="CaseSnap.Update.Repository" Value="$(CaseSnapUpdateRepository)" Condition="'$(CaseSnapUpdateRepository)' != ''" />
     <AssemblyMetadata Include="CaseSnap.Update.PublicKeyPem" Value="$(CaseSnapUpdatePublicKeyPem)" Condition="'$(CaseSnapUpdatePublicKeyPem)' != ''" />
     <PackageReference Include="Microsoft.Playwright" Version="1.66.1" />

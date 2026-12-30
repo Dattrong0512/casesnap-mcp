@@ -43,9 +43,16 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - name: Build React frontend
+        run: cd frontend && npm ci && npm run typecheck && npm run build
+      - name: Build Electron desktop shell
+        run: cd desktop && npm ci && npm run typecheck && npm run build
       - name: Run server test suite
         run: dotnet test CaseSnap.sln --configuration Release
       - name: Run packaging contract & signing tests
@@ -56,9 +63,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - name: Build React frontend
+        run: cd frontend && npm ci && npm run build
+      - name: Install desktop dependencies
+        run: cd desktop && npm ci
       - name: Prepare Authenticode certificate (if configured)
         if: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 != '' }}
         shell: pwsh
@@ -84,11 +98,18 @@ jobs:
             -PortableZip artifacts/dist/casesnap-mcp-win-x64.zip `
             -CommitSha "${{ github.sha }}" `
             -AttestationOut artifacts/attestations/smoke-windows-x64.json
+      - name: Build Electron desktop Windows installer (casesnap-mcp-desktop-*-win-x64.exe)
+        shell: pwsh
+        run: |
+          ./scripts/package-desktop-windows.ps1 `
+            -Version "${{ needs.test.outputs.version }}" `
+            -OutputDir artifacts/dist
       - uses: actions/upload-artifact@v4
         with:
           name: dist-windows-x64
           path: |
             artifacts/dist/casesnap-mcp-setup.exe
+            artifacts/dist/casesnap-mcp-desktop-*-win-x64.exe
             artifacts/dist/casesnap-mcp-win-x64.zip
             artifacts/attestations/smoke-windows-x64.json
           if-no-files-found: error
@@ -98,9 +119,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - name: Build React frontend
+        run: cd frontend && npm ci && npm run build
       - name: Build Linux x64 tarball (casesnap-mcp-linux-x64.tar.gz)
         run: ./scripts/package-linux.sh --version "${{ needs.test.outputs.version }}" --output-dir artifacts/dist
       - name: Run Linux isolated smoke test
@@ -122,9 +148,14 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - name: Build React frontend
+        run: cd frontend && npm ci && npm run build
       - name: Build, sign, notarize, and verify macOS arm64 DMG (casesnap-mcp-arm64.dmg)
         env:
           MACOS_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
@@ -162,9 +193,14 @@ jobs:
           HOST_ARCH="$(uname -m)"
           echo "Runner CPU architecture: $HOST_ARCH"
           test "$HOST_ARCH" = "x86_64"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - name: Build React frontend
+        run: cd frontend && npm ci && npm run build
       - name: Build, verify native Intel runtime (libonnxruntime.dylib), and package macOS x64 DMG (casesnap-mcp-x64.dmg)
         env:
           MACOS_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}

@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -20,9 +23,15 @@ jobs:
         with:
           dotnet-version: "10.0.x"
       - name: Build React frontend
-        run: cd frontend && npm ci && npm run build
+        run: cd frontend && npm ci && npm run typecheck && npm run build
       - name: Build Electron desktop shell
         run: cd desktop && npm ci && npm run typecheck && npm run build
+      - name: Run AUTH-123 fixture tests
+        run: node --test tests/acceptance/fixture.test.mjs
+      - name: Install UI test dependencies & Chromium
+        run: cd tests/ui && npm ci && npx playwright install --with-deps chromium
+      - name: Run React UI contract tests
+        run: npm --prefix tests/ui test
       - name: Run server tests
         run: dotnet test CaseSnap.sln --configuration Release
       - name: Run packaging tests
@@ -41,14 +50,19 @@ jobs:
           dotnet-version: "10.0.x"
       - name: Build React frontend
         run: cd frontend && npm ci && npm run build
+      - name: Install desktop dependencies
+        run: cd desktop && npm ci
       - name: Run Windows packaging tests
         run: dotnet test tests/packaging/CaseSnap.Packaging.Tests.csproj --configuration Release
-      - name: Build unsigned Windows packages
+      - name: Build unsigned Windows backend installer & ZIP
         shell: pwsh
         run: ./scripts/package-windows.ps1 -Version 0.0.0-ci
       - name: Run Windows isolated smoke test
         shell: pwsh
         run: ./scripts/smoke-package.ps1 -SetupExe artifacts/dist/casesnap-mcp-setup.exe -PortableZip artifacts/dist/casesnap-mcp-win-x64.zip
+      - name: Build unsigned Electron desktop installer
+        shell: pwsh
+        run: ./scripts/package-desktop-windows.ps1 -Version 0.0.0-ci
 
   packaging-dry-run-linux:
     needs: test
