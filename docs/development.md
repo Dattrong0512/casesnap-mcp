@@ -9,16 +9,16 @@ Requires the .NET 10 SDK.
 ```powershell
 $env:CaseSnap__DataDirectory = Join-Path $env:TEMP "casesnap-dev-data"
 $env:CaseSnap__Port = "5288"
-dotnet run --project src/CaseSnap.Server -- host
+dotnet run --project backend/CaseSnap.Server -- host
 ```
 
 In a second terminal (with the same `CaseSnap__DataDirectory`), generate a browser pairing link or inspect status:
 
 ```powershell
 $env:CaseSnap__DataDirectory = Join-Path $env:TEMP "casesnap-dev-data"
-dotnet run --project src/CaseSnap.Server -- status
-dotnet run --project src/CaseSnap.Server -- pair
-dotnet run --project src/CaseSnap.Server -- stop
+dotnet run --project backend/CaseSnap.Server -- status
+dotnet run --project backend/CaseSnap.Server -- pair
+dotnet run --project backend/CaseSnap.Server -- stop
 ```
 
 ## .NET Test Suites

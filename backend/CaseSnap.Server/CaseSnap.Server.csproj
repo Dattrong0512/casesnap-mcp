@@ -9,9 +9,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Update="wwwroot/**/*" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../../preview/shell.css;../../preview/detail.css;../../preview/profiles.css;../../preview/coverage.css;../../preview/groups.js;../../preview/coverage.js"
-             Link="wwwroot/shared/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Update="wwwroot/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Update="Assets/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <AssemblyMetadata Include="CaseSnap.Update.Repository" Value="$(CaseSnapUpdateRepository)" Condition="'$(CaseSnapUpdateRepository)' != ''" />
     <AssemblyMetadata Include="CaseSnap.Update.PublicKeyPem" Value="$(CaseSnapUpdatePublicKeyPem)" Condition="'$(CaseSnapUpdatePublicKeyPem)' != ''" />
     <PackageReference Include="Microsoft.Playwright" Version="1.66.1" />

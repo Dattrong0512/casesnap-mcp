@@ -6,8 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
-const WWWROOT = path.join(REPO_ROOT, "src", "CaseSnap.Server", "wwwroot");
-const PREVIEW_DIR = path.join(REPO_ROOT, "preview");
+const WWWROOT = path.join(REPO_ROOT, "backend", "CaseSnap.Server", "wwwroot");
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -37,13 +36,8 @@ function createFixtureState() {
       revision: "a1b2c3d",
       status: "Completed",
       verdict: "Failed",
-      totalCases: 3,
-      completedCases: 3,
-      passedCases: 2,
-      failedCases: 1,
       evidenceIncomplete: false,
-      seq: 5,
-      createdAt: "2026-12-30T10:00:00Z",
+      coveragePreference: "isolated",
       updatedAt: "2026-12-30T10:01:12Z"
     },
     {
@@ -53,15 +47,9 @@ function createFixtureState() {
       title: "Invoice webhook retry",
       environment: "http://localhost:5174",
       revision: "e4f5a6b",
-      status: "Running",
-      verdict: "Pending",
-      totalCases: 2,
-      completedCases: 1,
-      passedCases: 1,
-      failedCases: 0,
+      status: "Completed",
+      verdict: "Passed",
       evidenceIncomplete: false,
-      seq: 2,
-      createdAt: "2026-12-30T11:00:00Z",
       updatedAt: "2026-12-30T11:00:20Z"
     }
   ];
@@ -76,58 +64,35 @@ function createFixtureState() {
       revision: "a1b2c3d",
       status: "Completed",
       verdict: "Failed",
-      seq: 5,
-      planLocked: true,
       evidenceIncomplete: false,
-      durationMs: 4200,
-      createdAt: "2026-12-30T10:00:00Z",
-      updatedAt: "2026-12-30T10:01:12Z",
-      completedAt: "2026-12-30T10:01:12Z",
+      coveragePreference: "isolated",
       coverage: {
-        lines: { covered: 84, total: 100, pct: 84 },
-        branches: { covered: 18, total: 24, pct: 75 },
-        functions: { covered: 11, total: 12, pct: 92 },
-        scopeLabel: "Changed lines",
-        sourceTool: "c8",
+        runId: "R001",
+        lines: { covered: 3, total: 4 },
+        branches: { covered: 1, total: 2 },
+        functions: { covered: 1, total: 1 },
+        measurementScope: "changed_lines",
         revision: "a1b2c3d",
         baseRevision: "9988776",
         files: [
-          { path: "src/checkout/discount.ts", covered: 42, total: 50, pct: 84, uncovered: ["31-38"] }
+          {
+            path: "src/checkout/discount.ts",
+            lines: { covered: 3, total: 4 },
+            uncoveredLines: [34],
+            diff: [
+              { oldLine: 30, newLine: 30, kind: "context", text: "export function discount(total: number) {", covered: null, testIds: [] },
+              { oldLine: null, newLine: 31, kind: "added", text: "  if (total <= 0) return 0;", covered: true, testIds: ["U01", "B01"] },
+              { oldLine: null, newLine: 34, kind: "added", text: "  return total * 0.9;", covered: false, testIds: [] }
+            ]
+          }
         ]
       },
-      progress: {
-        totalCases: 3,
-        completedCases: 3,
-        passedCases: 2,
-        failedCases: 1,
-        blockedCases: 0,
-        pendingCases: 0,
-        browserCases: 2,
-        unitCases: 1,
-        acTotal: 2,
-        acPassed: 1,
-        uncoveredAcIds: []
-      },
-      steps: [
-        { key: "ticket", label: "Ticket", status: "Passed", summary: "SHOP-101 · 2 AC" },
-        { key: "plan", label: "Test plan", status: "Passed", summary: "3 case(s) locked" },
-        { key: "unit", label: "Unit · Agent", status: "Passed", summary: "1/1 completed" },
-        { key: "browser", label: "Browser · casesnap-mcp", status: "Failed", summary: "2/2 completed" },
-        { key: "report", label: "Report", status: "Failed", summary: "1/2 AC passed · Failed" }
-      ],
-      acceptanceCriteria: [
-        { id: "AC-1", description: "Expired coupon shows error banner" },
-        { id: "AC-2", description: "Valid coupon applies 10% discount" }
-      ],
       cases: [
         {
           caseId: "B01",
           type: "browser",
-          acIds: ["AC-1"],
           title: "Expired coupon rejects checkout",
           expected: "Error banner is visible",
-          pageId: "checkout",
-          role: "customer",
           source: "casesnap-mcp",
           status: "Failed",
           steps: [{ action: "open", value: "http://localhost:5173/checkout" }],
@@ -137,40 +102,14 @@ function createFixtureState() {
               attemptId: "att-b01-1",
               attemptNumber: 1,
               status: "Failed",
-              source: "casesnap-mcp",
               summary: "Expected coupon error banner to be visible",
               expected: "Error banner is visible",
               actual: "Banner not rendered after submit",
-              failedStep: "visible testid:coupon-error",
               durationMs: 2100,
               artifacts: [
-                {
-                  artifactId: "art-shot-1",
-                  kind: "screenshot",
-                  fileName: "b01-fail.png",
-                  contentType: "image/png",
-                  sizeBytes: 1200,
-                  isDeleted: false,
-                  contentUrl: "/api/runs/R001/evidence/artifacts/art-shot-1/content"
-                },
-                {
-                  artifactId: "art-vid-1",
-                  kind: "video",
-                  fileName: "b01-replay.webm",
-                  contentType: "video/webm",
-                  sizeBytes: 8400,
-                  isDeleted: false,
-                  contentUrl: "/api/runs/R001/evidence/artifacts/art-vid-1/content"
-                },
-                {
-                  artifactId: "art-trace-1",
-                  kind: "trace",
-                  fileName: "b01-trace.zip",
-                  contentType: "application/zip",
-                  sizeBytes: 4200,
-                  isDeleted: false,
-                  contentUrl: "/api/runs/R001/evidence/artifacts/art-trace-1/content"
-                }
+                { artifactId: "art-shot-1", kind: "screenshot", fileName: "b01-fail.png", contentType: "image/png", sizeBytes: 1200, isDeleted: false },
+                { artifactId: "art-vid-1", kind: "video", fileName: "b01-replay.webm", contentType: "video/webm", sizeBytes: 8400, isDeleted: false },
+                { artifactId: "art-trace-1", kind: "trace", fileName: "b01-trace.zip", contentType: "application/zip", sizeBytes: 4200, isDeleted: false }
               ]
             }
           ]
@@ -178,60 +117,23 @@ function createFixtureState() {
         {
           caseId: "B02",
           type: "browser",
-          acIds: ["AC-2"],
           title: "Valid coupon applies discount",
           expected: "Subtotal reduced by 10%",
-          pageId: "checkout",
-          role: "customer",
           source: "casesnap-mcp",
           status: "Passed",
           steps: [{ action: "open", value: "/checkout" }],
-          assertions: [{ action: "text", locator: "testid:total", value: "$90.00" }],
-          attempts: [
-            {
-              attemptId: "att-b02-1",
-              attemptNumber: 1,
-              status: "Passed",
-              source: "casesnap-mcp",
-              summary: "Subtotal updated to $90.00",
-              durationMs: 1400,
-              artifacts: [
-                {
-                  artifactId: "art-shot-2",
-                  kind: "screenshot",
-                  fileName: "b02-pass.png",
-                  contentType: "image/png",
-                  sizeBytes: 980,
-                  isDeleted: false,
-                  contentUrl: "/api/runs/R001/evidence/artifacts/art-shot-2/content"
-                }
-              ]
-            }
-          ]
+          attempts: [{ attemptId: "att-b02-1", attemptNumber: 1, status: "Passed", durationMs: 1400, artifacts: [] }]
         },
         {
           caseId: "U01",
           type: "unit",
-          acIds: ["AC-2"],
           title: "calculateDiscount clamps percentage",
           expected: "Returns 90 for 10% off 100",
           source: "Agent reported",
           status: "Passed",
-          externalTestId: "DiscountTests.ClampsPercentage",
-          attempts: [
-            {
-              attemptId: "att-u01-1",
-              attemptNumber: 1,
-              status: "Passed",
-              source: "Agent reported",
-              summary: "1 passed",
-              durationMs: 700,
-              artifacts: []
-            }
-          ]
+          attempts: [{ attemptId: "att-u01-1", attemptNumber: 1, status: "Passed", durationMs: 700, artifacts: [] }]
         }
-      ],
-      events: []
+      ]
     },
     R002: {
       runId: "R002",
@@ -239,78 +141,11 @@ function createFixtureState() {
       ticketId: "BILL-204",
       title: "Invoice webhook retry",
       environment: "http://localhost:5174",
-      revision: "e4f5a6b",
-      status: "Running",
-      verdict: "Pending",
-      seq: 2,
-      planLocked: true,
-      evidenceIncomplete: false,
-      durationMs: 1500,
-      createdAt: "2026-12-30T11:00:00Z",
-      updatedAt: "2026-12-30T11:00:20Z",
-      progress: {
-        totalCases: 2,
-        completedCases: 1,
-        passedCases: 1,
-        failedCases: 0,
-        blockedCases: 0,
-        pendingCases: 1,
-        browserCases: 1,
-        unitCases: 1,
-        acTotal: 1,
-        acPassed: 0,
-        uncoveredAcIds: []
-      },
-      steps: [
-        { key: "ticket", label: "Ticket", status: "Passed", summary: "BILL-204 · 1 AC" },
-        { key: "browser", label: "Browser · casesnap-mcp", status: "Running", summary: "0/1 completed" }
-      ],
-      acceptanceCriteria: [{ id: "AC-1", description: "Webhook retries on 500" }],
+      status: "Completed",
+      verdict: "Passed",
       cases: [
-        {
-          caseId: "B10",
-          type: "browser",
-          acIds: ["AC-1"],
-          title: "Webhook status badge updates",
-          expected: "Shows Retrying",
-          source: "casesnap-mcp",
-          status: "Running",
-          steps: [{ action: "open", value: "http://localhost:5174/webhooks" }],
-          assertions: [{ action: "visible", locator: "testid:status" }],
-          attempts: [
-            {
-              attemptId: "att-b10-1",
-              attemptNumber: 1,
-              status: "Running",
-              source: "casesnap-mcp",
-              summary: "Executing step 1",
-              durationMs: 800,
-              artifacts: []
-            }
-          ]
-        },
-        {
-          caseId: "U10",
-          type: "unit",
-          acIds: ["AC-1"],
-          title: "Exponential backoff schedule",
-          expected: "Backs off 1s, 2s, 4s",
-          source: "Agent reported",
-          status: "Passed",
-          attempts: [
-            {
-              attemptId: "att-u10-1",
-              attemptNumber: 1,
-              status: "Passed",
-              source: "Agent reported",
-              summary: "Passed",
-              durationMs: 320,
-              artifacts: []
-            }
-          ]
-        }
-      ],
-      events: []
+        { caseId: "U10", type: "unit", title: "Exponential backoff", status: "Passed", attempts: [] }
+      ]
     }
   };
 
@@ -321,7 +156,12 @@ function createFixtureState() {
     unauthorizedMode: false,
     exportRequests: [],
     deleteRequests: [],
-    cancelRequests: []
+    replayActions: [],
+    replayState: { status: "Idle", step: 0, totalSteps: 2, stepLabel: "", elapsedMs: 0, history: [] },
+    activeProfileId: "p1",
+    profiles: [
+      { id: "p1", url: "http://localhost:5173/checkout", name: "QA Admin", role: "Admin", username: "qa@local.test", note: "Check banner", hasPassword: true }
+    ]
   };
 }
 
@@ -342,353 +182,184 @@ async function startFixtureServer() {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || "/", "http://127.0.0.1");
     const pathname = url.pathname;
-
     const readBody = async () => {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
-      const raw = Buffer.concat(chunks).toString("utf8");
-      try {
-        return raw ? JSON.parse(raw) : {};
-      } catch {
-        return {};
-      }
+      try { return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch { return {}; }
     };
-
     const sendJson = (status, obj) => {
       res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify(obj));
     };
 
-    if (pathname === "/health") {
-      return sendJson(200, { status: "ok", service: "casesnap-mcp", version: "1.2.0" });
-    }
-
     if (pathname.startsWith("/api/") && fixture.unauthorizedMode) {
-      return sendJson(401, { error: "Unpaired browser session. Run casesnap-mcp pair." });
+      return sendJson(401, { error: "Unpaired browser session. Run CaseSnap.Server pair." });
     }
-
     if (pathname === "/api/runs" && req.method === "GET") {
       return sendJson(200, { runs: fixture.emptyMode ? [] : fixture.runs });
     }
-
     const pipeMatch = pathname.match(/^\/api\/runs\/([^/]+)\/pipeline$/);
     if (pipeMatch && req.method === "GET") {
-      const run = fixture.pipelines[pipeMatch[1]];
-      if (!run) return sendJson(404, { error: "Not found" });
-      return sendJson(200, run);
+      return sendJson(200, fixture.pipelines[pipeMatch[1]]);
     }
-
-    const evMatch = pathname.match(/^\/api\/runs\/([^/]+)\/evidence$/);
-    if (evMatch && req.method === "GET") {
-      const run = fixture.pipelines[evMatch[1]];
-      if (!run) return sendJson(404, { error: "Not found" });
-      const defaultCaseId = (run.cases.find((c) => c.status === "Failed") || run.cases[0])?.caseId || null;
-      return sendJson(200, {
-        runId: run.runId,
-        projectId: run.projectId,
-        ticketId: run.ticketId,
-        status: run.status,
-        verdict: run.verdict,
-        evidenceIncomplete: run.evidenceIncomplete,
-        defaultCaseId,
-        cases: run.cases
-      });
+    if (pathname === "/api/profiles" && req.method === "GET") {
+      return sendJson(200, { activeId: fixture.activeProfileId, profiles: fixture.profiles });
     }
-
-    if (evMatch && req.method === "DELETE") {
-      const runId = evMatch[1];
-      const confirm = url.searchParams.get("confirm") === "true";
-      fixture.deleteRequests.push({ runId, confirm, header: req.headers["x-casesnap"] });
-      const run = fixture.pipelines[runId];
-      if (!run) return sendJson(404, { error: "Not found" });
-      const liveArts = run.cases.flatMap((c) => c.attempts.flatMap((a) => a.artifacts)).filter((a) => !a.isDeleted);
-      const totalBytes = liveArts.reduce((s, a) => s + (a.sizeBytes || 0), 0);
-      if (confirm) {
-        for (const a of liveArts) a.isDeleted = true;
-        run.evidenceIncomplete = true;
-        const summary = fixture.runs.find((r) => r.runId === runId);
-        if (summary) summary.evidenceIncomplete = true;
+    if (pathname === "/api/profiles" && req.method === "POST") {
+      const body = await readBody();
+      const created = { id: `p${fixture.profiles.length + 1}`, url: body.url, name: body.name, role: body.role || "", username: body.username, note: body.note || "", hasPassword: Boolean(body.password) };
+      if (body.id) {
+        const idx = fixture.profiles.findIndex((p) => p.id === body.id);
+        fixture.profiles[idx] = { ...fixture.profiles[idx], ...body, hasPassword: Boolean(body.password || fixture.profiles[idx].hasPassword) };
+        fixture.activeProfileId = body.id;
+      } else {
+        fixture.profiles.push(created);
+        fixture.activeProfileId = created.id;
       }
-      return sendJson(200, {
-        runId,
-        deleted: confirm,
-        fileCount: liveArts.length,
-        totalBytes,
-        evidenceIncomplete: run.evidenceIncomplete
-      });
+      return sendJson(200, { activeId: fixture.activeProfileId, profiles: fixture.profiles });
     }
-
-    const artMatch = pathname.match(/^\/api\/runs\/([^/]+)\/evidence\/artifacts\/([^/]+)\/content$/);
-    if (artMatch && req.method === "GET") {
+    if (pathname === "/api/profiles/select" && req.method === "POST") {
+      const body = await readBody();
+      fixture.activeProfileId = body.id;
+      return sendJson(200, { activeId: fixture.activeProfileId, profiles: fixture.profiles });
+    }
+    if (pathname === "/api/profiles/delete" && req.method === "POST") {
+      const body = await readBody();
+      fixture.profiles = fixture.profiles.filter((p) => p.id !== body.id);
+      fixture.activeProfileId = fixture.profiles[0]?.id || "";
+      return sendJson(200, { activeId: fixture.activeProfileId, profiles: fixture.profiles });
+    }
+    if (pathname.match(/^\/api\/runs\/[^/]+\/cases\/[^/]+\/reproduce$/)) {
+      if (req.method === "GET") return sendJson(200, fixture.replayState);
+      const body = await readBody();
+      fixture.replayActions.push(body.action);
+      if (body.action === "start") fixture.replayState = { status: "Running", step: 1, totalSteps: 2, stepLabel: "Open /checkout", elapsedMs: 300, history: [] };
+      if (body.action === "pause") fixture.replayState = { ...fixture.replayState, status: "Paused" };
+      if (body.action === "resume") fixture.replayState = { ...fixture.replayState, status: "Running" };
+      if (body.action === "stop") fixture.replayState = { status: "Cancelled", step: 1, totalSteps: 2, stepLabel: "Stopped", elapsedMs: 600, history: [{ id: "h1", status: "Cancelled", summary: "Stopped", durationMs: 600 }] };
+      return sendJson(200, fixture.replayState);
+    }
+    if (pathname.match(/^\/api\/runs\/[^/]+\/evidence\/artifacts\/[^/]+\/content$/)) {
       res.writeHead(200, { "Content-Type": "image/png" });
       res.end(TINY_PNG);
       return;
     }
-
+    const evMatch = pathname.match(/^\/api\/runs\/([^/]+)\/evidence$/);
+    if (evMatch && req.method === "DELETE") {
+      const confirm = url.searchParams.get("confirm") === "true";
+      fixture.deleteRequests.push({ runId: evMatch[1], confirm, header: req.headers["x-casesnap"] });
+      const run = fixture.pipelines[evMatch[1]];
+      if (confirm) run.evidenceIncomplete = true;
+      return sendJson(200, { runId: evMatch[1], deleted: confirm, fileCount: 3, totalBytes: 13800, evidenceIncomplete: run.evidenceIncomplete });
+    }
     const expMatch = pathname.match(/^\/api\/runs\/([^/]+)\/export$/);
     if (expMatch && req.method === "POST") {
       const body = await readBody();
       fixture.exportRequests.push({ runId: expMatch[1], body, header: req.headers["x-casesnap"] });
-      return sendJson(200, {
-        exportId: "exp-1",
-        runId: expMatch[1],
-        format: body.format || "html",
-        scope: body.scope || "run",
-        downloadUrl: "/api/exports/exp-1",
-        warnings: []
-      });
+      return sendJson(200, { exportId: "exp-1", downloadUrl: "/api/exports/exp-1", warnings: [] });
     }
-
     if (pathname === "/api/exports/exp-1") {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end("<!doctype html><html><body>Exported report</body></html>");
+      res.end("<!doctype html><html><body>Exported</body></html>");
       return;
     }
 
-    const cancelMatch = pathname.match(/^\/api\/runs\/([^/]+)\/cancel$/);
-    if (cancelMatch && req.method === "POST") {
-      const runId = cancelMatch[1];
-      fixture.cancelRequests.push(runId);
-      const run = fixture.pipelines[runId];
-      if (run) {
-        run.status = "Cancelled";
-        run.verdict = "Blocked";
-        run.seq += 1;
-      }
-      return sendJson(200, { runId, status: "Cancelled", verdict: "Blocked", message: "Run stopped." });
-    }
-
-    if (pathname === "/api/update" || pathname.startsWith("/api/update/")) {
-      return sendJson(200, {
-        currentVersion: "1.2.0",
-        version: null,
-        available: false,
-        busy: false,
-        scheduled: false,
-        message: "You are running the latest version.",
-        showPopup: false
-      });
-    }
-
-    // Shared assets from preview/
-    if (pathname.startsWith("/shared/")) {
-      const rel = pathname.slice("/shared/".length);
-      return serveStaticFile(path.join(PREVIEW_DIR, rel), res);
-    }
-
-    // SPA deep link fallback
-    if (pathname === "/" || pathname.startsWith("/runs/") || pathname.startsWith("/pipeline/") || pathname.startsWith("/evidence/")) {
+    if (pathname === "/" || pathname.startsWith("/runs/")) {
       return serveStaticFile(path.join(WWWROOT, "index.html"), res);
     }
-
-    // Static files from wwwroot
     return serveStaticFile(path.join(WWWROOT, pathname.replace(/^\/+/, "")), res);
   });
 
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
-  return {
-    baseUrl: `http://127.0.0.1:${port}`,
-    fixture,
-    close: () => new Promise((resolve) => server.close(resolve))
-  };
+  return { baseUrl: `http://127.0.0.1:${port}`, fixture, close: () => new Promise((r) => server.close(r)) };
 }
 
-async function installModuleContractStubs(page) {
-  await page.route("**/live-profiles.js", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/javascript; charset=utf-8",
-      body: `
-        let currentLabel = "QA Admin";
-        window.__profilesCalls = [];
-        export async function loadAccount(projectId, url) {
-          window.__profilesCalls.push({ fn: "loadAccount", projectId, url });
-          return currentLabel;
-        }
-        export function openProfiles(projectId, url, onChanged) {
-          window.__profilesCalls.push({ fn: "openProfiles", projectId, url });
-          window.__triggerProfilesChanged = (nextLabel) => {
-            if (nextLabel) currentLabel = nextLabel;
-            if (typeof onChanged === "function") onChanged();
-          };
-          const dlg = document.createElement("dialog");
-          dlg.className = "pf-dialog";
-          dlg.setAttribute("data-testid", "live-profiles-dialog");
-          dlg.innerHTML = '<div class="pf-head"><h2 class="pf-title">Profiles</h2><button type="button" data-close>Close</button></div>';
-          dlg.querySelector("[data-close]").addEventListener("click", () => { dlg.close(); dlg.remove(); });
-          document.body.appendChild(dlg);
-          dlg.showModal();
-        }
-      `
-    });
-  });
-
-  await page.route("**/live-detail.js", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/javascript; charset=utf-8",
-      body: `
-        window.__detailCalls = [];
-        export function mountLiveDetail(opts) {
-          window.__detailCalls.push({
-            run: opts.run,
-            item: opts.item,
-            autoReproduce: opts.autoReproduce,
-            hasClose: typeof opts.close === "function",
-            hasRefresh: typeof opts.refresh === "function"
-          });
-          opts.root.innerHTML =
-            '<div class="cs-d" data-testid="live-detail-mounted">' +
-              '<div class="cs-d-head">' +
-                '<span data-testid="detail-case-id">' + opts.item.id + '</span>' +
-                '<span data-testid="detail-case-status">' + opts.item.status + '</span>' +
-                '<button type="button" data-testid="detail-close">Close</button>' +
-              '</div>' +
-            '</div>';
-          const btn = opts.root.querySelector('[data-testid="detail-close"]');
-          const onClose = () => opts.close && opts.close();
-          btn.addEventListener("click", onClose);
-          return () => {
-            btn.removeEventListener("click", onClose);
-            opts.root.innerHTML = "";
-          };
-        }
-      `
-    });
-  });
-}
-
-test.describe("CaseSnap Live Production Shell Contract", () => {
+test.describe("CaseSnap React Production Shell Contract", () => {
   let srv;
+  test.beforeEach(async () => { srv = await startFixtureServer(); });
+  test.afterEach(async () => { await srv.close(); });
 
-  test.beforeEach(async () => {
-    srv = await startFixtureServer();
-  });
-
-  test.afterEach(async () => {
-    await srv.close();
-  });
-
-  test("renders minimal preview-matched shell without preview-only chrome or mock data", async ({ page }) => {
-    await installModuleContractStubs(page);
+  test("renders minimal shell without preview chrome and loads real runs", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-
     await page.goto(srv.baseUrl, { waitUntil: "domcontentloaded" });
 
-    // Required shell elements
     await expect(page.getByTestId("brand-logo")).toBeVisible();
     await expect(page.getByTestId("project")).toBeVisible();
     await expect(page.getByTestId("sidebar-toggle")).toBeVisible();
     await expect(page.getByTestId("settings")).toBeVisible();
-    await expect(page.getByTestId("btn-theme-toggle")).toHaveCount(0);
     await expect(page.getByTestId("nav-pipeline")).toBeVisible();
     await expect(page.getByTestId("nav-evidence")).toBeVisible();
-
-    // Forbidden preview-only controls must NOT exist
-    await expect(page.locator("#sidebar-search")).toHaveCount(0);
-    await expect(page.locator("#btn-new-run")).toHaveCount(0);
-    await expect(page.locator("#btn-preview-menu")).toHaveCount(0);
-    await expect(page.locator("#run-picker")).toHaveCount(0);
-    await expect(page.locator("#btn-more-menu")).toHaveCount(0);
-    await expect(page.locator("#btn-installer")).toHaveCount(0);
-    await expect(page.locator("#btn-tray")).toHaveCount(0);
-    await expect(page.locator(".run-group-label")).toHaveCount(0);
-    await expect(page.getByText(/preview demo|R042|AUTH-123|Today|Yesterday/i)).toHaveCount(0);
-
-    // Real server data rendered
+    await expect(page.locator("#sidebar-search, #btn-new-run, #btn-preview-menu, #run-picker")).toHaveCount(0);
     await expect(page.locator("#sidebar-runs")).toContainText("SHOP-101");
     await expect(page.getByTestId("group-browser")).toBeVisible();
     await expect(page.getByTestId("group-unit")).toBeVisible();
-
-    // window.caseSnapLive must be true
-    const isLive = await page.evaluate(() => window.caseSnapLive === true);
-    expect(isLive).toBe(true);
-
+    expect(await page.evaluate(() => window.caseSnapLive === true)).toBe(true);
     expect(errors).toEqual([]);
   });
 
-  test("clickable URL and active account profile contract via live-profiles.js", async ({ page }) => {
-    await installModuleContractStubs(page);
+  test("account profile CRUD beside target URL clears password field", async ({ page }) => {
     await page.goto(srv.baseUrl, { waitUntil: "domcontentloaded" });
-
-    const envUrl = page.getByTestId("env-url");
-    await expect(envUrl).toBeVisible();
-    await expect(envUrl).toHaveAttribute("href", "http://localhost:5173/checkout");
-
+    await expect(page.getByTestId("env-url")).toHaveAttribute("href", "http://localhost:5173/checkout");
     const accountBtn = page.getByTestId("profiles-open");
-    await expect(accountBtn).toBeVisible();
     await expect(accountBtn).toContainText("QA Admin");
 
     await accountBtn.click();
     await expect(page.getByTestId("live-profiles-dialog")).toBeVisible();
-
-    const calls = await page.evaluate(() => window.__profilesCalls);
-    expect(calls.some((c) => c.fn === "loadAccount" && c.projectId === "shop-web")).toBe(true);
-    expect(calls.some((c) => c.fn === "openProfiles" && c.projectId === "shop-web")).toBe(true);
-
-    await page.evaluate(() => window.__triggerProfilesChanged("Customer Role"));
+    await page.getByTestId("profile-new").click();
+    await page.getByTestId("profile-name").fill("Customer Role");
+    await page.getByTestId("profile-username").fill("cust@local.test");
+    await page.getByTestId("profile-password").fill("s3cr3t");
+    await page.getByTestId("profile-save").click();
+    await expect(page.getByTestId("profile-password")).toHaveValue("");
     await expect(accountBtn).toContainText("Customer Role");
   });
 
-  test("Evidence view defaults to Issues, auto-opens first failure, and passes exact live-detail contract", async ({ page }) => {
-    await installModuleContractStubs(page);
+  test("Evidence view auto-opens B01 with media derived from artifactId and live replay controls", async ({ page }) => {
     await page.goto(srv.baseUrl, { waitUntil: "domcontentloaded" });
-
     await page.getByTestId("nav-evidence").click();
     await expect(page.getByTestId("evidence-screen")).toBeVisible();
     await expect(page.getByTestId("issues")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("live-detail-mounted")).toBeVisible();
     await expect(page.getByTestId("detail-case-id")).toHaveText("B01");
+    await expect(page.getByTestId("detail-shot-open")).toBeVisible();
 
-    const call = await page.evaluate(() => window.__detailCalls[window.__detailCalls.length - 1]);
-    expect(call.run).toMatchObject({
-      id: "R001",
-      project: "shop-web",
-      ticket: "SHOP-101",
-      url: "http://localhost:5173/checkout"
-    });
-    expect(call.item).toMatchObject({
-      id: "B01",
-      name: "Expired coupon rejects checkout",
-      type: "Browser",
-      status: "Failed"
-    });
-    expect(call.item.image).toContain("/api/runs/R001/evidence/artifacts/art-shot-1/content");
-    expect(call.item.video).toContain("/api/runs/R001/evidence/artifacts/art-vid-1/content");
-    expect(call.item.trace).toContain("/api/runs/R001/evidence/artifacts/art-trace-1/content");
-    expect(call.item.raw.caseId).toBe("B01");
-    expect(Array.isArray(call.item.artifacts)).toBe(true);
-    expect(call.item.artifacts.length).toBe(3);
-    expect(call.hasClose).toBe(true);
-    expect(call.hasRefresh).toBe(true);
-
-    // Close detail, then click Reproduce in Pipeline -> autoReproduce: true
     await page.getByTestId("detail-close").click();
-    await expect(page.getByTestId("detail-panel")).toBeHidden();
     await page.getByTestId("nav-pipeline").click();
     await page.getByTestId("reproduce").first().click();
-
-    const reproCall = await page.evaluate(() => window.__detailCalls[window.__detailCalls.length - 1]);
-    expect(reproCall.autoReproduce).toBe(true);
-    expect(reproCall.item.id).toBe("B01");
+    await expect(page.getByTestId("repro-live")).toBeVisible();
+    await page.getByTestId("repro-pause").click();
+    await expect(page.getByTestId("repro-resume")).toBeVisible();
+    await page.getByTestId("repro-resume").click();
+    await expect(page.getByTestId("repro-pause")).toBeVisible();
+    await page.getByTestId("repro-stop").click();
+    await expect(page.getByTestId("repro-live")).toHaveCount(0);
+    expect(srv.fixture.replayActions).toEqual(["start", "pause", "resume", "stop"]);
   });
 
-  test("preserves export report, selection, and evidence deletion with server API", async ({ page }) => {
-    await installModuleContractStubs(page);
+  test("coverage diff tooltip dismisses on first Escape and panel closes on second", async ({ page }) => {
+    await page.goto(srv.baseUrl, { waitUntil: "domcontentloaded" });
+    await page.getByTestId("coverage").click();
+    await expect(page.getByTestId("coverage-panel")).toBeVisible();
+    await page.locator('[data-testid="cov-line"][data-covered="true"]').first().hover();
+    await expect(page.getByTestId("cov-tooltip")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("cov-tooltip")).toHaveCount(0);
+    await expect(page.getByTestId("coverage-panel")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("coverage-panel")).toHaveCount(0);
+  });
+
+  test("export report, selection-aware evidence deletion, deep link, theme, mobile, empty, and 401", async ({ page }) => {
     await page.goto(srv.baseUrl, { waitUntil: "domcontentloaded" });
     await page.getByTestId("nav-evidence").click();
-
-    // Open Export dialog and submit
     await page.getByTestId("btn-export-open").click();
     await expect(page.getByTestId("export-dialog")).toBeVisible();
     await page.getByTestId("btn-export-submit").click();
-    await expect(page.getByTestId("export-dialog")).toBeHidden();
+    await expect(page.getByTestId("export-dialog")).toHaveCount(0);
     expect(srv.fixture.exportRequests.length).toBe(1);
     expect(srv.fixture.exportRequests[0].header).toBe("1");
 
-    // Delete evidence preview -> confirm
     await expect(page.getByTestId("btn-delete-evidence")).toHaveCount(0);
     await page.getByTestId("case-B01").getByRole("checkbox").check();
     await page.getByTestId("btn-delete-evidence").click();
@@ -696,47 +367,29 @@ test.describe("CaseSnap Live Production Shell Contract", () => {
     await page.getByTestId("confirm-accept").click();
     await expect(page.getByTestId("evidence-incomplete-banner")).toBeVisible();
     expect(srv.fixture.deleteRequests.map((d) => d.confirm)).toEqual([false, true]);
-  });
 
-  test("maintains group expansion across live updates and handles deep links, theme, empty, 401, and mobile", async ({ page }) => {
-    await installModuleContractStubs(page);
-
-    // Deep link straight to Evidence with case B02
     await page.goto(`${srv.baseUrl}/runs/SHOP-101/R001/evidence?case=B02`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("evidence-screen")).toBeVisible();
     await expect(page.getByTestId("detail-case-id")).toHaveText("B02");
 
-    // Pipeline group expansion stability
     await page.getByTestId("nav-pipeline").click();
     await page.getByTestId("expand-all").click();
     await expect(page.getByTestId("group-unit")).toHaveAttribute("aria-expanded", "true");
     await page.getByTestId("collapse-all").click();
     await expect(page.getByTestId("group-browser")).toHaveAttribute("aria-expanded", "false");
 
-    // Theme toggle
-    const initialTheme = await page.locator("html").getAttribute("data-theme");
+    const before = await page.locator("html").getAttribute("data-theme");
     await page.getByTestId("settings").click();
-    await page.getByTestId(initialTheme === "dark" ? "theme-light" : "theme-dark").click();
-    const toggledTheme = await page.locator("html").getAttribute("data-theme");
-    expect(toggledTheme).not.toBe(initialTheme);
-
-    // Settings modal (no gitignore/installer/tray)
-    await expect(page.getByTestId("dialog-settings")).toBeVisible();
-    await expect(page.getByText(/Windows Installer|System Tray|Git ignore/i)).toHaveCount(0);
+    await page.getByTestId(before === "dark" ? "theme-light" : "theme-dark").click();
+    expect(await page.locator("html").getAttribute("data-theme")).not.toBe(before);
     await page.keyboard.press("Escape");
 
-    // Responsive mobile viewport
     await page.setViewportSize({ width: 390, height: 844 });
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    expect(overflow).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)).toBe(false);
 
-    // Empty state
     srv.fixture.emptyMode = true;
     await page.goto(srv.baseUrl, { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("empty-state")).toBeVisible();
-    await expect(page.getByTestId("sample-prompt")).toBeVisible();
 
-    // Unauthorized / pairing security banner
     srv.fixture.emptyMode = false;
     srv.fixture.unauthorizedMode = true;
     await page.goto(srv.baseUrl, { waitUntil: "domcontentloaded" });

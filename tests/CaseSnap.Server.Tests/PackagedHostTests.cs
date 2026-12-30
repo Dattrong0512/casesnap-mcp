@@ -40,7 +40,7 @@ public sealed class PackagedHostTests
             var html = await browser.GetStringAsync(pair);
             Assert.Contains("<title>CaseSnap", html);
             Assert.Equal(html, await browser.GetStringAsync("/runs/AUTH-123/R001"));
-            Assert.NotEmpty(await browser.GetStringAsync("/styles.css"));
+            Assert.Contains("/assets/", html);
             Assert.NotNull(await browser.GetFromJsonAsync<UpdateStatusResponse>("/api/update"));
             var log = Path.Combine(root, "runtime", "host.log");
             if (File.Exists(log)) Assert.DoesNotContain(pair.Query[6..], await File.ReadAllTextAsync(log));

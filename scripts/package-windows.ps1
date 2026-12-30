@@ -152,7 +152,7 @@ if ([string]::IsNullOrWhiteSpace($PublishDir)) {
         Remove-Item -Recurse -Force -LiteralPath $StageDir
     }
     New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
-    $serverProj = Join-Path $RepoRoot "src\CaseSnap.Server\CaseSnap.Server.csproj"
+    $serverProj = Join-Path $RepoRoot "backend\CaseSnap.Server\CaseSnap.Server.csproj"
     Invoke-Checked "dotnet" @(
         "publish", $serverProj,
         "-c", $Configuration,

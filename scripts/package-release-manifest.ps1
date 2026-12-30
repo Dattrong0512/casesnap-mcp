@@ -326,7 +326,7 @@ if (-not [string]::IsNullOrWhiteSpace($privPem)) {
 
 # 4. Generate build-manifest.json recording SDK & dependency versions
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$csprojPath = Join-Path $repoRoot "src\CaseSnap.Server\CaseSnap.Server.csproj"
+$csprojPath = Join-Path $repoRoot "backend\CaseSnap.Server\CaseSnap.Server.csproj"
 $csprojText = if (Test-Path -LiteralPath $csprojPath) { Get-Content -Raw -LiteralPath $csprojPath } else { "" }
 
 function Get-PkgVer {

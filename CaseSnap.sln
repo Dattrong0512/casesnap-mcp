@@ -7,9 +7,9 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CaseSnap.Server.Tests", "tests\CaseSnap.Server.Tests\CaseSnap.Server.Tests.csproj", "{EE5C5289-D897-4418-A8A8-C3E9B8E1EC7A}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "backend", "backend", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CaseSnap.Server", "src\CaseSnap.Server\CaseSnap.Server.csproj", "{0027854D-1E0B-412F-94AE-8256855AD51A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CaseSnap.Server", "backend\CaseSnap.Server\CaseSnap.Server.csproj", "{0027854D-1E0B-412F-94AE-8256855AD51A}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

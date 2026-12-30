@@ -1,6 +1,6 @@
 # MCP Tool Flow & Status Model
 
-This reference matches `src/CaseSnap.Server/Services/McpCatalog.cs`, `McpEndpoints.cs`, `Launcher.cs`, `DomainModels.cs`, and `tests/acceptance/README.md`.
+This reference matches `backend/CaseSnap.Server/Services/McpCatalog.cs`, `McpEndpoints.cs`, `Launcher.cs`, `DomainModels.cs`, and `tests/acceptance/README.md`.
 
 ## Transport & Conventions
 

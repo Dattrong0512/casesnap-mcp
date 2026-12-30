@@ -30,7 +30,7 @@ APP_STAGE="${PUBLISH_DIR:-$REPO_ROOT/artifacts/stage/linux-x64}"
 if [[ -z "$PUBLISH_DIR" ]]; then
   rm -rf "$APP_STAGE"
   mkdir -p "$APP_STAGE"
-  dotnet publish "$REPO_ROOT/src/CaseSnap.Server/CaseSnap.Server.csproj" \
+  dotnet publish "$REPO_ROOT/backend/CaseSnap.Server/CaseSnap.Server.csproj" \
     -c "$CONFIGURATION" \
     -r linux-x64 \
     --self-contained true \

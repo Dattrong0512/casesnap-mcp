@@ -16,7 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\CaseSnap.Server\CaseSnap.Server.csproj" />
+    <ProjectReference Include="..\..\backend\CaseSnap.Server\CaseSnap.Server.csproj" />
   </ItemGroup>
 
 </Project>

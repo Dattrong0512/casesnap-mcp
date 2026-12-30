@@ -1,28 +1,66 @@
-# .NET build outputs
+# --- secrets & local config ---
+.env
+.env.*
+!.env.example
+**/appsettings.Local.json
+**/appsettings.*.local.json
+**/secrets.json
+**/credentials.json
+**/auth.json
+**/tokens.json
+**/mcp.local.json
+**/.mcp.local.json
+*.pem
+*.key
+*.pfx
+*.p12
+*.secret
+*.secrets
+*.token
+*.har
+**/.codex/
+**/.claude/settings.local.json
+**/.claude/worktrees/
+**/.claude.json
+
+# --- runtime data & databases ---
+data/
+backend/**/data/
+artifacts/
+.artifacts/
+logs/
+/runtime/
+/sessions/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# --- build outputs & generated frontend/desktop ---
 **/bin/
 **/obj/
+**/node_modules/
+dist/
+out/
+publish/
+backend/CaseSnap.Server/wwwroot/
+desktop/dist/
+desktop/out/
+desktop/resources/
+packaging/output/
+casesnap-mcp-*.exe
+casesnap-mcp-*.zip
+casesnap-mcp-*.dmg
+casesnap-mcp-*.tar.gz
 *.user
 *.suo
 *.nupkg
 *.snupkg
 
-# Local runtime data and scratch artifacts
-data/
-src/**/data/
-artifacts/
-preview/screenshots/
-*.tmp
-
-# Workspace & editor tooling
-.codegraph/
-.vscode/
-.idea/
-.vs/
-.DS_Store
-Thumbs.db
-
-# Node, Playwright, Python, and generated test outputs
-**/node_modules/
+# --- tests, prototypes & local tooling ---
 **/test-results/
 **/playwright-report/
 **/TestResults/
@@ -30,13 +68,14 @@ Thumbs.db
 **/*.pyc
 *.trx
 coverage/
-
-# Package and release build outputs
-dist/
-out/
-publish/
-packaging/output/
-casesnap-mcp-*.exe
-casesnap-mcp-*.zip
-casesnap-mcp-*.dmg
-casesnap-mcp-*.tar.gz
+preview/screenshots/
+.codegraph/
+.serena/
+.vscode/
+.idea/
+.vs/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini

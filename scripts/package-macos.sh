@@ -45,7 +45,7 @@ APP_STAGE="${PUBLISH_DIR:-$REPO_ROOT/artifacts/stage/$RID}"
 if [[ -z "$PUBLISH_DIR" ]]; then
   rm -rf "$APP_STAGE"
   mkdir -p "$APP_STAGE"
-  dotnet publish "$REPO_ROOT/src/CaseSnap.Server/CaseSnap.Server.csproj" \
+  dotnet publish "$REPO_ROOT/backend/CaseSnap.Server/CaseSnap.Server.csproj" \
     -c "$CONFIGURATION" \
     -r "$RID" \
     --self-contained true \
