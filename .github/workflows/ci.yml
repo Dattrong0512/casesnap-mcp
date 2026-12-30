@@ -54,9 +54,8 @@ jobs:
         run: |
           $nugetConfig = Join-Path $env:APPDATA "NuGet\NuGet.Config"
           New-Item -ItemType Directory -Force -Path (Split-Path $nugetConfig) | Out-Null
-          dotnet nuget add source https://api.nuget.org/v3/index.json --name nuget.org-ci --configfile $nugetConfig --store-password-in-clear-text 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            dotnet nuget remove source nuget.org-ci --configfile $nugetConfig 2>$null
+          $sources = dotnet nuget list source --configfile $nugetConfig | Out-String
+          if ($sources -notmatch "https://api\.nuget\.org/v3/index\.json") {
             dotnet nuget add source https://api.nuget.org/v3/index.json --name nuget.org-ci --configfile $nugetConfig --store-password-in-clear-text
           }
       - name: Build React frontend
