@@ -75,6 +75,10 @@ jobs:
         run: cd frontend && npm ci && npm run build
       - name: Install desktop dependencies
         run: cd desktop && npm ci
+      - name: Install Chromium for Windows server tests
+        run: cd tests/ui && npm ci && npx playwright install chromium
+      - name: Run Windows server tests
+        run: dotnet test CaseSnap.sln --configuration Release
       - name: Prepare Authenticode certificate (if configured)
         shell: pwsh
         env:

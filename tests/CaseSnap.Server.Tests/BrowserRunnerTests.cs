@@ -580,10 +580,20 @@ public sealed class BrowserRunnerTests
             ProjectId = "proj", Environment = fixture.BaseUrl, AllowedOrigins = [fixture.BaseUrl]
         });
         var password = "SuperSecret!Password999";
-        (await client.PostAsJsonAsync("/api/profiles", new
+        using var save = await client.PostAsJsonAsync("/api/profiles", new
         {
             projectId = "proj", url = page.Url, name = "Alice QA", username = "alice", password, note = "Continue"
-        })).EnsureSuccessStatusCode();
+        });
+        Assert.DoesNotContain(password, await save.Content.ReadAsStringAsync());
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(HttpStatusCode.NotImplemented, save.StatusCode);
+            var profiles = await client.GetFromJsonAsync<JsonElement>($"/api/profiles?projectId=proj&url={Uri.EscapeDataString(page.Url)}");
+            Assert.Empty(profiles.GetProperty("profiles").EnumerateArray());
+            Assert.Equal(JsonValueKind.Null, profiles.GetProperty("activeId").ValueKind);
+            return;
+        }
+        save.EnsureSuccessStatusCode();
         var test = MakeCase("E03", steps: [
             new BrowserStep("fill", Locator:"label:Username", SecretRef:"account.username"),
             new BrowserStep("fill", Locator:"testid:password", SecretRef:"account.password"),
