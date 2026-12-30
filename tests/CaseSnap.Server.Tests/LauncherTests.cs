@@ -552,6 +552,7 @@ public sealed class LauncherTests : IDisposable
             Assert.Equal(host.BaseUrl, ensuredUrl);
 
             await Launcher.StopAsync();
+              await app.StopAsync();
         }
 
         var afterStop = await Launcher.TryGetVerifiedHostAsync(dataDir);

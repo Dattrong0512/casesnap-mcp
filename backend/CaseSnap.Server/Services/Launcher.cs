@@ -335,7 +335,13 @@ public static class Launcher
         HostEndpointInfo? info;
         try
         {
-            var raw = await File.ReadAllTextAsync(infoPath, ct);
+            await using var stream = new FileStream(
+                infoPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            var raw = await reader.ReadToEndAsync(ct);
             info = JsonSerializer.Deserialize<HostEndpointInfo>(raw, HostRuntimePaths.JsonOptions);
         }
         catch
