@@ -1,14 +1,29 @@
-import { ChevronDown, ChevronRight } from 'lucide-react';
-import { statusKey } from '../../lib/format';
+import {
+  AppWindow, ChartNoAxesCombined, ChevronDown, ChevronRight, Circle, CircleCheck, CircleDashed,
+  CircleX, FileText, FlaskConical, Image, Play, TriangleAlert, Video,
+} from 'lucide-react';
+import { formatDuration, statusKey } from '../../lib/format';
 import { artifactsOf } from '../../lib/api';
 import type { TestCaseRecord } from '../../lib/types';
+import './results.css';
 
-function statusGlyph(s: string): string {
-  if (s === 'passed') return '✓';
-  if (s === 'failed') return '×';
-  if (s === 'blocked') return '△';
-  if (s === 'running') return '●';
-  return '○';
+export const order = ['failed', 'blocked', 'running', 'pending', 'passed'];
+
+export function phase(status?: string) {
+  const key = statusKey(status);
+  if (key === 'cancelled') return 'blocked';
+  if (key === 'queued') return 'running';
+  return order.includes(key) ? key : 'pending';
+}
+
+export function StatusIcon({ status }: { status: string }) {
+  const Icon = status === 'passed' ? CircleCheck : status === 'failed' ? CircleX :
+    status === 'blocked' ? TriangleAlert : status === 'running' ? CircleDashed : Circle;
+  return <Icon className={`result-${status}`} size={13} role="img" aria-label={status} />;
+}
+
+function duration(c: TestCaseRecord) {
+  return c.attempts?.at(-1)?.durationMs ?? c.durationMs ?? 0;
 }
 
 export interface CaseGroupProps {
@@ -16,6 +31,7 @@ export interface CaseGroupProps {
   cases: TestCaseRecord[];
   runId: string;
   expanded: boolean;
+  evidence?: boolean;
   selectedCaseId: string | null;
   checkedIds: Set<string>;
   onToggleGroup: (type: 'browser' | 'unit') => void;
@@ -24,111 +40,70 @@ export interface CaseGroupProps {
 }
 
 export function CaseGroup({
-  type,
-  cases,
-  runId,
-  expanded,
-  selectedCaseId,
-  checkedIds,
-  onToggleGroup,
-  onSelectCase,
-  onToggleCheck,
+  type, cases, runId, expanded, evidence, selectedCaseId, checkedIds,
+  onToggleGroup, onSelectCase, onToggleCheck,
 }: CaseGroupProps) {
-  const label = type === 'browser' ? 'Playwright Tests' : 'Unit Tests';
-  const failed = cases.filter((c) => statusKey(c.status) === 'failed').length;
-  const blocked = cases.filter((c) => statusKey(c.status) === 'blocked').length;
-  const passed = cases.filter((c) => statusKey(c.status) === 'passed').length;
+  const BrowserOrUnit = type === 'browser' ? AppWindow : FlaskConical;
+  const Chevron = expanded ? ChevronDown : ChevronRight;
+  const elapsed = cases.reduce((ms, c) => ms + duration(c), 0);
 
   return (
-    <section
-      className="live-group"
-      data-testid={`group-${type}`}
-      aria-expanded={expanded ? 'true' : 'false'}
-    >
-      <button
-        type="button"
-        className="live-group-head"
-        aria-expanded={expanded ? 'true' : 'false'}
-        onClick={() => onToggleGroup(type)}
-      >
-        <span className="live-group-chev" aria-hidden="true">
-          {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        </span>
-        <strong className="live-group-title">{label}</strong>
-        <span className="live-group-count mono">
-          {cases.length} {cases.length === 1 ? 'test' : 'tests'}
-        </span>
-        <span className="live-group-badges">
-          {failed > 0 && <span className="live-badge is-failed">{failed} failed</span>}
-          {blocked > 0 && <span className="live-badge is-blocked">{blocked} blocked</span>}
-          {passed > 0 && <span className="live-badge is-passed">{passed} passed</span>}
-        </span>
+    <section className="case-group" data-testid={`group-${type}`} aria-expanded={expanded}>
+      <button type="button" className="case-heading" aria-expanded={expanded} onClick={() => onToggleGroup(type)}>
+        <Chevron size={13} /><BrowserOrUnit size={14} />
+        <strong>{type === 'browser' ? 'Playwright Tests' : 'Unit Tests'}</strong>
+        <span>{cases.length} {cases.length === 1 ? 'test' : 'tests'}</span>
+        {order.map((key) => {
+          const count = cases.filter(c => phase(c.status) === key).length;
+          return count > 0 && <span key={key} className={`result-${key}`}>{count} {key}</span>;
+        })}
+        <span className="case-time mono">{formatDuration(elapsed)}</span>
       </button>
 
-      {expanded && (
-        <div className="live-group-rows">
-          {cases.map((c) => {
-            const id = c.caseId;
-            const sk = statusKey(c.status);
-            const kinds = [...new Set(artifactsOf(c, runId).map((a) => String(a.kind || '').toLowerCase()).filter(Boolean))];
-            const canRepro = type === 'browser' && (sk === 'failed' || sk === 'blocked');
-            return (
-              <article
-                key={id}
-                className={`live-row is-${sk}${selectedCaseId === id ? ' is-selected' : ''}`}
-                data-testid={`case-${id}`}
-                tabIndex={0}
-                onClick={(e) => {
-                  if ((e.target as HTMLElement).closest('button, input, label, a')) return;
-                  onSelectCase(id, false);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    if ((e.target as HTMLElement).closest('button, input')) return;
-                    e.preventDefault();
-                    onSelectCase(id, false);
-                  }
-                }}
-              >
-                <input
-                  type="checkbox"
-                  className="live-check"
-                  aria-label={`Select ${id}`}
-                  checked={checkedIds.has(id)}
-                  onChange={(e) => onToggleCheck(id, e.target.checked)}
-                />
-                <span className="live-status" aria-hidden="true">
-                  {statusGlyph(sk)}
+      {expanded && cases.map((c) => {
+        const id = c.caseId;
+        const state = phase(c.status);
+        const selected = selectedCaseId === id;
+        const last = c.attempts?.at(-1);
+        const reason = (state === 'failed' || state === 'blocked') &&
+          (c.error || last?.summary || last?.actual || last?.failedStep);
+        const media = evidence ? artifactsOf(c, runId) : [];
+        const shot = media.find(a => a.kind?.toLowerCase() === 'screenshot' && a.contentUrl && !a.isSensitive);
+        const kinds = [...new Set(media.map(a => a.kind?.toLowerCase()).filter(Boolean))];
+        const title = c.title || c.name;
+        return (
+          <article key={id} className={`case-line is-${state}${selected ? ' is-selected' : ''}`} data-testid={`case-${id}`}>
+            {evidence && (
+              <input type="checkbox" aria-label={`Select ${id}`} checked={checkedIds.has(id)}
+                onChange={(e) => onToggleCheck(id, e.target.checked)} />
+            )}
+            <button type="button" className="case-open" aria-current={selected} onClick={() => onSelectCase(id, false)}>
+              {shot && <img className="case-thumb" loading="lazy" alt="" src={shot.contentUrl} />}
+              <StatusIcon status={state} />
+              <span className="case-id mono" title={id}>{id}</span>
+              <span className="case-copy">
+                <span className="case-title">
+                  <span title={title}>{title}</span>
+                  {!evidence && !!c.acIds?.length && <small className="mono" title={c.acIds.join(', ')}>{c.acIds.join(' · ')}</small>}
                 </span>
-                <span className="live-case-id mono">{id}</span>
-                <span className="live-row-title">{c.title || c.name || id}</span>
-                {kinds.length > 0 && (
-                  <span className="live-artifacts mono">
-                    {kinds.map((k) => (
-                      <span key={k} className="live-art-pill">
-                        {k}
-                      </span>
-                    ))}
-                  </span>
-                )}
-                {canRepro && (
-                  <button
-                    type="button"
-                    className="live-repro"
-                    data-testid="reproduce"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectCase(id, true);
-                    }}
-                  >
-                    Reproduce
-                  </button>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      )}
+                {reason && <span className="case-reason" title={reason}>{reason}</span>}
+              </span>
+              {kinds.map((kind) => {
+                const Icon = kind === 'screenshot' ? Image : kind === 'video' ? Video :
+                  kind === 'trace' ? ChartNoAxesCombined : FileText;
+                return <span className="case-media" key={kind} title={kind}><Icon size={14} role="img" aria-label={kind} /></span>;
+              })}
+              <span className="case-time mono">{formatDuration(duration(c))}</span>
+              {evidence && <ChevronRight className="case-more" size={13} />}
+            </button>
+            {!evidence && !selectedCaseId && type === 'browser' && state === 'failed' && (
+              <button type="button" className="live-btn case-reproduce" data-testid="reproduce" onClick={() => onSelectCase(id, true)}>
+                <Play size={12} /> Reproduce
+              </button>
+            )}
+          </article>
+        );
+      })}
     </section>
   );
 }

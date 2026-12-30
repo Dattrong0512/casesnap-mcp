@@ -1,0 +1,220 @@
+/* ProfilesDialog — centered native paper modal */
+
+.pf-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 17, 21, 0.36);
+  backdrop-filter: blur(1px);
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', var(--font-sans);
+  font-size: 14px;
+}
+
+.pf-backdrop dialog.pf-dialog {
+  position: relative;
+  inset: auto;
+  margin: 0;
+  width: min(460px, 100%);
+  max-width: 100%;
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.pf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  flex-shrink: 0;
+}
+
+.pf-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pf-title-icon {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.pf-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+}
+
+.pf-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pf-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.pf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pf-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.pf-backdrop .pf-optional {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.pf-input,
+.pf-select,
+.pf-textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 13px;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.pf-input,
+.pf-select {
+  height: 30px;
+  padding: 0 9px;
+}
+
+.pf-input[readonly] {
+  background: var(--sidebar);
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+
+.pf-input:hover:not(:disabled):not([readonly]),
+.pf-select:hover:not(:disabled),
+.pf-textarea:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--fg) 24%, var(--line));
+}
+
+.pf-input:focus-visible,
+.pf-select:focus-visible,
+.pf-textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.pf-textarea {
+  min-height: 64px;
+  padding: 7px 9px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.pf-account-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pf-account-row .pf-select {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pf-backdrop .pf-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pf-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--red) 30%, var(--line));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--red) 6%, var(--panel));
+  color: var(--red);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.pf-error svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.pf-backdrop .pf-confirm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--red) 32%, var(--line));
+  background: color-mix(in srgb, var(--red) 6%, var(--panel));
+  font-size: 12.5px;
+  color: var(--fg);
+}
+
+.pf-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--sidebar);
+  flex-shrink: 0;
+}
+
+.pf-backdrop .pf-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 520px) {
+  .pf-backdrop {
+    padding: 10px;
+  }
+
+  .pf-backdrop .pf-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}

@@ -66,6 +66,14 @@ function createFixtureState() {
       verdict: "Failed",
       evidenceIncomplete: false,
       coveragePreference: "isolated",
+      steps: [
+        { key: "ticket", label: "Ticket", status: "Passed", summary: "SHOP-101 · 2 AC" },
+        { key: "plan", label: "Test plan", status: "Passed", summary: "3 case(s) locked" },
+        { key: "unit", label: "Unit · Agent", status: "Passed", summary: "1/1 completed" },
+        { key: "browser", label: "Browser · casesnap-mcp", status: "Failed", summary: "2/2 completed" },
+        { key: "report", label: "Report", status: "Failed", summary: "1/2 AC passed · Failed" }
+      ],
+      progress: { acTotal: 2, acPassed: 1, totalCases: 3, completedCases: 3 },
       coverage: {
         runId: "R001",
         lines: { covered: 3, total: 4 },
@@ -272,7 +280,14 @@ async function startFixtureServer() {
 
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
-  return { baseUrl: `http://127.0.0.1:${port}`, fixture, close: () => new Promise((r) => server.close(r)) };
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    fixture,
+    close: () => new Promise((resolve) => {
+      server.close(resolve);
+      server.closeAllConnections();
+    })
+  };
 }
 
 test.describe("CaseSnap React Production Shell Contract", () => {
@@ -299,6 +314,119 @@ test.describe("CaseSnap React Production Shell Contract", () => {
     expect(errors).toEqual([]);
   });
 
+  test("desktop fits a short run, responds to height and respects manual folding", async ({ page }) => {
+    const cases = srv.fixture.pipelines.R001.cases;
+    for (let i = 2; i <= 5; i++) cases.push({ ...cases[2], caseId: "U0" + i });
+    await page.setViewportSize({ width: 1360, height: 780 });
+    await page.goto(srv.baseUrl);
+    const unit = page.getByTestId("group-unit");
+    await expect(unit).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId("case-U05")).toBeInViewport();
+    await expect(page.getByTestId("env-url")).toHaveCSS("font-size", "14px");
+    await page.setViewportSize({ width: 1360, height: 600 });
+    await expect(unit).toHaveAttribute("aria-expanded", "false");
+    await page.setViewportSize({ width: 1550, height: 920 });
+    await expect(unit).toHaveAttribute("aria-expanded", "true");
+    expect(await page.getByTestId("profiles-open").evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(15);
+    await unit.getByRole("button", { name: /Unit Tests/ }).click();
+    await page.getByTestId("nav-evidence").click();
+    await expect(page.getByTestId("evidence-all")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("case-U05")).toBeVisible();
+    await expect(page.getByTestId("detail-case-id")).toHaveText("B01");
+    await page.getByTestId("issues").click();
+    await page.getByTestId("nav-pipeline").click();
+    await expect(unit).toHaveAttribute("aria-expanded", "false");
+    await page.getByTestId("nav-evidence").click();
+    await expect(page.getByTestId("issues")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("pipeline prioritizes failures and restores folded groups after filtering", async ({ page }) => {
+    const cases = srv.fixture.pipelines.R001.cases;
+    for (let i = 2; i <= 15; i++) cases.push({ ...cases[2], caseId: "U" + i });
+    srv.fixture.pipelines.R001.cases.reverse();
+    await page.goto(srv.baseUrl);
+    await expect(page.getByTestId("run-progress")).toBeVisible();
+    await expect(page.getByTestId("stage-rail")).toContainText("Ticket");
+    await page.getByTestId("stage-rail").getByText("Ticket", { exact: true }).click();
+    await expect(page.getByText("SHOP-101 · 2 AC", { exact: false })).toBeVisible();
+    await expect(page.getByTestId("group-unit")).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("group-browser")).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator('[data-testid="case-B01"],[data-testid="case-B02"]').first()).toHaveAttribute("data-testid", "case-B01");
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await page.getByTestId("filter-failed").click();
+    await expect(page.getByTestId("case-B02")).not.toBeVisible();
+    await page.getByTestId("filter-all").click();
+    await page.getByRole("searchbox").fill("clamps");
+    await expect(page.getByTestId("case-U01")).toBeVisible();
+    await page.getByRole("searchbox").clear();
+    await expect(page.getByTestId("group-unit")).toHaveAttribute("aria-expanded", "false");
+    await page.getByTestId("group-browser").getByRole("button", { name: /Playwright Tests/ }).click();
+    await page.getByTestId("nav-evidence").click();
+    await expect(page.getByTestId("issues")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("case-B01").getByRole("checkbox")).toBeVisible();
+    await page.getByTestId("nav-pipeline").click();
+    await expect(page.getByTestId("group-browser")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("a partial selection exports selected cases without offering run-wide deletion", async ({ page }) => {
+    srv.fixture.pipelines.R001.cases[1].attempts[0].artifacts.push({ artifactId: "art-shot-2", kind: "screenshot" });
+    await page.goto(srv.baseUrl);
+    await page.getByTestId("nav-evidence").click();
+    await page.getByTestId("case-B01").getByRole("checkbox").check();
+    await expect(page.getByTestId("btn-delete-evidence")).toHaveCount(0);
+    await page.getByTestId("btn-export-open").click();
+    await expect(page.getByTestId("export-dialog").getByLabel("Scope")).toHaveValue("case");
+  });
+
+  test("desktop settings separate appearance from project preferences", async ({ page }) => {
+    srv.fixture.pipelines.R001.targetUrl = "http://localhost:5173/auth";
+    await page.goto(srv.baseUrl);
+    await expect(page.getByTestId("env-url")).toHaveAttribute("href", "http://localhost:5173/auth");
+    await page.getByTestId("settings").click();
+    const dialog = page.getByTestId("dialog-settings");
+    await expect(dialog.getByTestId("theme-system")).toBeVisible();
+    await expect(dialog.getByTestId("coverage-preference")).not.toBeVisible();
+    await dialog.getByText("Project", { exact: true }).click();
+    await expect(dialog.getByTestId("coverage-preference")).toHaveValue("isolated");
+    await expect(dialog).not.toContainText(/git ignore|profiles|preview/i);
+    await page.keyboard.press("Escape");
+    await expect(dialog).not.toBeVisible();
+  });
+
+  test("a deep link shows the selected ticket's actual verdict even when there is a newer run", async ({ page }) => {
+    srv.fixture.runs.unshift({ ...srv.fixture.runs[0], runId: "R003", verdict: "Passed", updatedAt: "2026-12-30T15:00:00Z" });
+    await page.goto(srv.baseUrl + "/runs/SHOP-101/R001");
+    await expect(page.getByTestId("case-B01")).toBeVisible();
+    const ticket = page.getByRole("navigation", { name: "Tickets" }).getByRole("button");
+    await expect(ticket).toHaveCount(1);
+    await expect(ticket).toHaveAttribute("aria-current", "page");
+    await expect(ticket).toContainText("Failed");
+  });
+
+  test("new tickets arrive in an empty workspace and Evidence selects the first relevant case", async ({ page }) => {
+    srv.fixture.emptyMode = true;
+    await page.addInitScript(() => { window.caseSnapDesktop = { isDesktop: true }; });
+    srv.fixture.pipelines.R001.cases[0].status = "Passed";
+    srv.fixture.pipelines.R001.cases.reverse();
+    await page.goto(srv.baseUrl);
+    await expect(page.getByTestId("empty-state")).toBeVisible();
+    await expect(page.getByTestId("brand-logo")).toHaveAttribute("src", "/app-icon.png");
+    await expect(page.getByTestId("empty-state").locator("img")).toHaveAttribute("src", "/casesnap.png");
+    await expect(page.getByTestId("empty-state")).toContainText("Connect AI client");
+    srv.fixture.emptyMode = false;
+    await expect(page.getByTestId("env-url")).toHaveAttribute("href", "http://localhost:5173/checkout", { timeout: 8000 });
+    await page.getByTestId("nav-evidence").click();
+    await expect(page.getByTestId("evidence-all")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("detail-case-id")).toHaveText("B01");
+    await page.getByTestId("detail-close").click();
+    await page.getByTestId("nav-pipeline").click();
+    await page.getByTestId("nav-evidence").click();
+    await expect(page.getByTestId("detail-case-id")).toHaveCount(0);
+    await page.getByTestId("project").selectOption("billing-api");
+    await expect(page.getByTestId("evidence-all")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("case-U10")).toBeVisible();
+  });
+
   test("account profile CRUD beside target URL clears password field", async ({ page }) => {
     await page.goto(srv.baseUrl, { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("env-url")).toHaveAttribute("href", "http://localhost:5173/checkout");
@@ -316,11 +444,36 @@ test.describe("CaseSnap React Production Shell Contract", () => {
     await expect(accountBtn).toContainText("Customer Role");
   });
 
+  test("switching projects waits for the registered account URL and discards late results", async ({ page }) => {
+    await page.goto(srv.baseUrl);
+    await expect(page.getByTestId("profiles-open")).toContainText("QA Admin");
+    const billing = srv.fixture.pipelines.R002;
+    billing.targetUrl = "http://localhost:5174/billing";
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const delayed = page.waitForRequest("**/api/runs/R002/pipeline");
+    await page.route("**/api/runs/R002/pipeline", async (route) => {
+      await gate;
+      await route.fulfill({ json: billing });
+    });
+    try {
+      await page.getByTestId("project").selectOption("billing-api");
+      await delayed;
+      expect(await page.getByTestId("profiles-open").count()).toBe(0);
+      await page.getByTestId("project").selectOption("shop-web");
+      await expect(page.getByTestId("profiles-open")).toContainText("QA Admin");
+    } finally {
+      release();
+    }
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByTestId("env-url")).toHaveAttribute("href", "http://localhost:5173/checkout");
+  });
+
   test("Evidence view auto-opens B01 with media derived from artifactId and live replay controls", async ({ page }) => {
     await page.goto(srv.baseUrl, { waitUntil: "domcontentloaded" });
     await page.getByTestId("nav-evidence").click();
     await expect(page.getByTestId("evidence-screen")).toBeVisible();
-    await expect(page.getByTestId("issues")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("evidence-all")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("detail-case-id")).toHaveText("B01");
     await expect(page.getByTestId("detail-shot-open")).toBeVisible();
 

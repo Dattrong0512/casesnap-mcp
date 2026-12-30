@@ -1,10 +1,12 @@
 import { Menu, nativeImage, Tray, type BrowserWindow } from 'electron';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { AI_CLIENTS, type AiClient } from './backend';
 
 export interface TrayCallbacks {
   openWindow(): void;
-  openInBrowser(): void;
+  connectClient(client: AiClient): void;
+  getConnectingClient(): string | null;
   checkStatus(): void;
   quitApp(): void;
 }
@@ -27,9 +29,17 @@ export function createAppTray(cb: TrayCallbacks, getWindow: () => BrowserWindow 
 
   const rebuildMenu = () => {
     const visible = Boolean(getWindow()?.isVisible());
+    const activeClient = cb.getConnectingClient();
     const menu = Menu.buildFromTemplate([
       { label: visible ? 'Focus CaseSnap' : 'Open CaseSnap', click: cb.openWindow },
-      { label: 'Open in Browser', click: cb.openInBrowser },
+      {
+        label: activeClient ? `Connect AI client (${activeClient}…)` : 'Connect AI client',
+        submenu: AI_CLIENTS.map((client) => ({
+          label: client.label,
+          enabled: !activeClient,
+          click: () => cb.connectClient(client),
+        })),
+      },
       { label: 'Host Status', click: cb.checkStatus },
       { type: 'separator' },
       { label: 'Quit CaseSnap', click: cb.quitApp },

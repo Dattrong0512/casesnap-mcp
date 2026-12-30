@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, GitBranch, Image as ImageIcon, PanelLeft, Settings, User } from 'lucide-react';
+import { ChevronDown, Circle, CircleCheck, CircleDashed, CircleX, Copy, GitBranch, Globe, Image as ImageIcon, PanelLeft, Settings, TriangleAlert, User } from 'lucide-react';
 import { api, ApiError, artifactsOf, safeHttpUrl } from '../lib/api';
 import { applyTheme, readThemePref, saveThemePref, statusKey } from '../lib/format';
 import type { CoveragePreference, EvidenceFilter, RunSummary, RunTab, ThemePref } from '../lib/types';
@@ -13,13 +13,38 @@ import { SettingsDialog } from '../features/settings/SettingsDialog';
 declare global {
   interface Window {
     caseSnapLive?: boolean;
+    caseSnapDesktop?: { isDesktop: boolean };
   }
 }
 
 const SAMPLE_PROMPT =
-  'Use casesnap-mcp to test this ticket on http://localhost:5173, create the test cases, and collect evidence.';
+  'Use casesnap-mcp to test ticket AUTH-123 on http://localhost:5173. Create the test cases and collect evidence.';
 const ACTIVE_RUN_STATUSES = new Set(['planning', 'queued', 'running', 'waitingforagent']);
 const DONE_CASE_STATUSES = new Set(['passed', 'failed', 'blocked', 'cancelled']);
+
+function pipelineCapacity() {
+  // Reserve the header, stages, group headers and space for a failure reason.
+  const fixedHeight = window.innerWidth <= 780 ? 460 : 380;
+  return Math.max(0, Math.floor((window.innerHeight - fixedHeight) / 56));
+}
+
+function shortTitle(run: RunSummary) {
+  const { title, ticket } = run;
+  return title.startsWith(ticket) && !/\w/.test(title[ticket.length] || '')
+    ? title.slice(ticket.length).replace(/^[\s:\-–—·/]+/, '')
+    : title;
+}
+
+function verdictOf(run: RunSummary) {
+  return run.verdict && statusKey(run.verdict) !== 'pending' ? run.verdict : run.status || 'Pending';
+}
+
+function TicketIcon({ verdict }: { verdict: string }) {
+  const key = statusKey(verdict);
+  const Icon = key === 'passed' ? CircleCheck : key === 'failed' ? CircleX :
+    key === 'blocked' ? TriangleAlert : ACTIVE_RUN_STATUSES.has(key) ? CircleDashed : Circle;
+  return <Icon size={16} className={`ticket-icon is-${key}`} aria-hidden="true" />;
+}
 
 interface ToastItem {
   id: number;
@@ -39,7 +64,8 @@ export function App() {
   const [query, setQuery] = useState('');
   const [evidenceFilter, setEvidenceFilter] = useState<EvidenceFilter>('issues');
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
-  const [groupState, setGroupState] = useState<Record<string, Record<'browser' | 'unit', boolean>>>({});
+  const [groupState, setGroupState] = useState<Record<string, Partial<Record<'browser' | 'unit', boolean>>>>({});
+  const [rowCapacity, setRowCapacity] = useState(pipelineCapacity);
 
   const [detailCaseId, setDetailCaseId] = useState<string | null>(null);
   const [autoReproduce, setAutoReproduce] = useState(false);
@@ -57,7 +83,16 @@ export function App() {
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   const toastIdRef = useRef(1);
-  const accountSeqRef = useRef(0);
+  const runSeqRef = useRef(0);
+  const selectedRunId = useRef('');
+  const lastEvidenceCase = useRef<string | null>(null);
+  const envUrl = run?.cases ? safeHttpUrl(run.url) : '';
+
+  useEffect(() => {
+    const onResize = () => setRowCapacity(pipelineCapacity());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     window.caseSnapLive = true;
@@ -78,46 +113,50 @@ export function App() {
     }, 5000);
   }, []);
 
-  const syncAccount = useCallback(async (targetProject: string, targetUrl: string) => {
-    const seq = ++accountSeqRef.current;
-    if (!targetProject || !targetUrl) {
-      setAccountLabel('Choose account');
-      return;
-    }
-    try {
-      const data = await api.getProfiles(targetProject, targetUrl);
-      if (seq !== accountSeqRef.current) return;
+  useEffect(() => {
+    if (profilesOpen) return;
+    setAccountLabel('Choose account');
+    if (!run?.project || !envUrl) return;
+    let alive = true;
+    api.getProfiles(run.project, envUrl).then((data) => {
+      if (!alive) return;
       const active = data.profiles.find((p) => p.id === data.activeId);
       setAccountLabel(active?.name || 'Choose account');
-    } catch {
-      if (seq === accountSeqRef.current) setAccountLabel('Choose account');
-    }
-  }, []);
+    }).catch(() => {
+      if (alive) setAccountLabel('Choose account');
+    });
+    return () => { alive = false; };
+  }, [run?.project, envUrl, profilesOpen]);
 
   const loadFullRun = useCallback(
-    async (runId: string, refreshAccount = false) => {
+    async (runId: string) => {
+      if (selectedRunId.current !== runId) return;
+      const seq = ++runSeqRef.current;
       const full = await api.getPipeline(runId);
+      if (seq !== runSeqRef.current) return;
       setRun(full);
-      setRuns((prev) => prev.map((r) => (r.id === full.id ? { ...r, ...full } : r)));
-      if (refreshAccount) {
-        await syncAccount(full.project, full.url);
-      }
-      return full;
+      setAuthError('');
     },
-    [syncAccount]
+    []
   );
 
   useEffect(() => {
     let alive = true;
-    (async () => {
+    let timer: number;
+    const poll = async () => {
       try {
         const list = await api.listRuns();
         if (!alive) return;
         setRuns(list);
-        if (!list.length) {
-          setLoading(false);
+        if (run) {
+          const current = list.find((r) => r.id === run.id);
+          if (current && (!run.cases || ACTIVE_RUN_STATUSES.has(statusKey(run.status)) || current.updatedAt !== run.updatedAt)) {
+            await loadFullRun(run.id);
+          }
           return;
         }
+        setAuthError('');
+        if (!list.length) return;
         const url = new URL(location.href);
         const m = url.pathname.match(/^\/runs\/([^/]+)(?:\/([^/]+))?(?:\/(pipeline|evidence))?/);
         const runIdFromPath = m?.[2];
@@ -128,59 +167,49 @@ export function App() {
           list[0];
 
         setProject(selected.project);
-        const full = await api.getPipeline(selected.id);
+        selectedRunId.current = selected.id;
+        await loadFullRun(selected.id);
         if (!alive) return;
-        setRun(full);
-        await syncAccount(full.project, full.url);
 
         const caseParam = url.searchParams.get('case');
         if (m?.[3] === 'evidence' || caseParam) {
           setTab('evidence');
           if (caseParam) {
             setDetailCaseId(caseParam);
+            setEvidenceFilter('all');
             setEvidenceAutoOpened(true);
           }
         }
       } catch (err) {
         if (!alive) return;
-        const msg =
-          err instanceof Error
-            ? err.message
-            : 'Run CaseSnap.Server pair to generate a one-time pairing link.';
-        setAuthError(err instanceof ApiError && err.status === 401 ? msg : msg);
+        if (!run || (err instanceof ApiError && err.status === 401)) {
+          setAuthError(err instanceof Error ? err.message : 'Could not connect to CaseSnap.');
+        }
       } finally {
-        if (alive) setLoading(false);
+        if (alive) {
+          setLoading(false);
+          timer = window.setTimeout(poll, 3000);
+        }
       }
-    })();
+    };
+    if (run) timer = window.setTimeout(poll, 3000);
+    else void poll();
     return () => {
       alive = false;
+      window.clearTimeout(timer);
     };
-  }, [syncAccount]);
-
-  // Poll active runs automatically.
-  useEffect(() => {
-    if (!run || !ACTIVE_RUN_STATUSES.has(statusKey(run.status))) return;
-    const timer = window.setTimeout(() => {
-      void loadFullRun(run.id).catch((err) => {
-        if (err instanceof ApiError && err.status === 401) {
-          setAuthError(err.message);
-        }
-      });
-    }, 2500);
-    return () => window.clearTimeout(timer);
   }, [run, loadFullRun]);
 
   // Auto-open first failure/blocked case once when switching to Evidence view.
   useEffect(() => {
     if (tab !== 'evidence' || evidenceAutoOpened || !run) return;
     const all = run.cases || [];
-    const first =
-      all.find((c) => {
-        const s = statusKey(c.status);
-        return s === 'failed' || s === 'blocked';
-      })?.caseId || all[0]?.caseId;
+    const issue = all.find((c) => statusKey(c.status) === 'failed') || all.find((c) => statusKey(c.status) === 'blocked');
+    const media = all.find((c) => artifactsOf(c, run.id).length);
+    const first = issue || media || all[0];
+    setEvidenceFilter(all.length <= 8 ? 'all' : issue ? 'issues' : media ? 'media' : 'all');
     if (first) {
-      setDetailCaseId(first);
+      setDetailCaseId(first.caseId);
       setAutoReproduce(false);
       setEvidenceAutoOpened(true);
     }
@@ -219,13 +248,16 @@ export function App() {
     return [...byTicket.values()];
   }, [runs, project]);
 
+  const cases = run?.cases || [];
   const scopeKey = `${run?.id || ''}:${tab}`;
-  const expandedGroups = groupState[scopeKey] || { browser: true, unit: true };
+  const showAll = tab === 'evidence' || cases.length <= rowCapacity;
+  const isExpanded = (type: 'browser' | 'unit') => Boolean(query.trim()) || (groupState[scopeKey]?.[type] ??
+    (showAll || cases.some((c) => statusKey(c.type) === type && statusKey(c.status) !== 'passed')));
+  const expandedGroups = { browser: isExpanded('browser'), unit: isExpanded('unit') };
 
   const toggleGroup = (type: 'browser' | 'unit') => {
     setGroupState((prev) => {
-      const cur = prev[scopeKey] || { browser: true, unit: true };
-      return { ...prev, [scopeKey]: { ...cur, [type]: !cur[type] } };
+      return { ...prev, [scopeKey]: { ...prev[scopeKey], [type]: !expandedGroups[type] } };
     });
   };
 
@@ -248,9 +280,18 @@ export function App() {
     setDetailCaseId(null);
     setCoverageOpen(false);
     setCheckedIds(new Set());
+    setQuery('');
     setEvidenceAutoOpened(false);
+    lastEvidenceCase.current = null;
+    selectedRunId.current = next.id;
     setRun(next);
-    await loadFullRun(next.id, true);
+    try {
+      await loadFullRun(next.id);
+    } catch (err) {
+      if (selectedRunId.current === next.id) {
+        pushToast(err instanceof Error ? err.message : 'Could not load ticket.', { isError: true });
+      }
+    }
   };
 
   const handleProjectChange = async (nextProject: string) => {
@@ -267,19 +308,14 @@ export function App() {
 
   const handleCoveragePrefChange = async (pref: CoveragePreference) => {
     if (!run) return;
-    try {
-      await api.setCoveragePreference(run.id, pref);
-      await loadFullRun(run.id);
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Could not save coverage preference.', { isError: true });
-    }
+    await api.setCoveragePreference(run.id, pref);
+    await loadFullRun(run.id);
+    if (pref === 'skip' && selectedRunId.current === run.id) setCoverageOpen(false);
   };
 
-  const cases = run?.cases || [];
   const doneCount = cases.filter((c) => DONE_CASE_STATUSES.has(statusKey(c.status))).length;
   const evCount = run ? cases.filter((c) => artifactsOf(c, run.id).length > 0).length : 0;
   const selectedCase = detailCaseId ? cases.find((c) => c.caseId === detailCaseId) || null : null;
-  const envUrl = safeHttpUrl(run?.url);
 
   return (
     <div className={`app-shell${sidebarCollapsed ? ' is-collapsed' : ''}${drawerOpen ? ' is-drawer-open' : ''}`} id="app-shell">
@@ -288,17 +324,13 @@ export function App() {
       <aside className="sidebar" aria-label="Workspace navigation">
         <div className="sidebar-head">
           <a href="/" className="brand" aria-label="CaseSnap home">
-            <span className="brand-mark">
-              <svg data-testid="brand-logo" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-                <path d="M4 8V4H8M16 4H20V8M4 16V20H8M16 20H20V16" />
-                <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" />
-              </svg>
-            </span>
-            <span className="rail-hide">CaseSnap</span>
+            <img className="brand-mark" src="/app-icon.png" data-testid="brand-logo" width="26" height="26" alt="" />
+            <span className="rail-hide">casesnap</span>
+            <span className="brand-edition rail-hide">MCP</span>
           </a>
         </div>
 
-        <div className="sidebar-section rail-hide">
+        {projects.length > 0 && <div className="sidebar-section rail-hide">
           <label className="sr-only" htmlFor="project-select">
             Project
           </label>
@@ -318,28 +350,32 @@ export function App() {
               ))}
             </select>
             <span className="select-chevron" aria-hidden="true">
-              <ChevronDown size={13} />
+              <ChevronDown size={15} />
             </span>
           </div>
-        </div>
+        </div>}
 
         <nav className="sidebar-runs" id="sidebar-runs" aria-label="Tickets">
-          {tickets.map((t) => {
-            const verdict = t.verdict && t.verdict !== 'Pending' ? t.verdict : t.status || 'Pending';
-            const selected = t.id === run?.id;
+          {tickets.map((latest) => {
+            const selected = run && latest.ticket === run.ticket && latest.project === run.project;
+            const t = selected ? run : latest;
+            const verdict = verdictOf(t);
             return (
               <button
                 key={t.id}
                 type="button"
                 className={`live-ticket${selected ? ' is-selected' : ''}`}
+                title={latest.id === t.id ? `${t.ticket} · ${shortTitle(t) || verdict}` : `Open latest run · ${latest.id}`}
+                aria-label={`${t.ticket} ${shortTitle(t)}, ${verdict}`}
                 aria-current={selected ? 'page' : 'false'}
-                onClick={() => void selectRun(t)}
+                onClick={() => void selectRun(latest)}
               >
                 <span className="live-ticket-top">
-                  <span className="live-ticket-id mono">{t.ticket}</span>
-                  <span className={`live-ticket-status rail-hide is-${statusKey(verdict)}`}>{verdict}</span>
+                  <TicketIcon verdict={verdict} />
+                  <span className="live-ticket-id mono rail-hide">{t.ticket}</span>
+                  <span className="live-ticket-status rail-hide">{verdict}</span>
                 </span>
-                <span className="live-ticket-title rail-hide">{t.title}</span>
+                {shortTitle(t) && <span className="live-ticket-title rail-hide">{shortTitle(t)}</span>}
               </button>
             );
           })}
@@ -354,7 +390,7 @@ export function App() {
             aria-label="Settings"
             onClick={() => setSettingsOpen(true)}
           >
-            <Settings size={14} />
+            <Settings size={16} />
             <span className="rail-hide">Settings</span>
           </button>
         </div>
@@ -368,29 +404,29 @@ export function App() {
               className="icon-btn"
               data-testid="sidebar-toggle"
               aria-label="Toggle sidebar"
-              aria-expanded={!sidebarCollapsed}
+              aria-expanded={window.matchMedia('(max-width: 780px)').matches ? drawerOpen : !sidebarCollapsed}
               title="Toggle sidebar"
               onClick={() => {
                 if (window.matchMedia?.('(max-width: 780px)').matches) setDrawerOpen((v) => !v);
                 else setSidebarCollapsed((v) => !v);
               }}
             >
-              <PanelLeft size={15} />
+              <PanelLeft size={17} />
             </button>
-            <span className="topbar-divider" aria-hidden="true" />
             {run && (
               <div className="breadcrumb">
                 <span className="live-crumb-ticket mono">{run.ticket}</span>
-                <span className="live-crumb-sep" aria-hidden="true">
-                  /
-                </span>
-                <span className="live-crumb-title">{run.title}</span>
+                {shortTitle(run) && <>
+                  <span className="live-crumb-sep" aria-hidden="true">/</span>
+                  <span className="live-crumb-title">{shortTitle(run)}</span>
+                </>}
+                <span className={`run-status is-${statusKey(verdictOf(run))}`}>{verdictOf(run)}</span>
               </div>
             )}
           </div>
         </header>
 
-        <div className="subbar">
+        {run && <div className="subbar">
           <nav className="tab-bar" role="tablist" aria-label="Run views">
             <button
               type="button"
@@ -399,12 +435,15 @@ export function App() {
               role="tab"
               aria-selected={tab === 'pipeline'}
               onClick={() => {
+                if (tab === 'pipeline') return;
+                lastEvidenceCase.current = detailCaseId;
                 setTab('pipeline');
                 setCoverageOpen(false);
                 setDetailCaseId(null);
+                setQuery('');
               }}
             >
-              <GitBranch size={14} />
+              <GitBranch size={16} />
               <span>Pipeline</span>
               {run && (
                 <span className="tab-count mono">
@@ -421,24 +460,24 @@ export function App() {
               onClick={() => {
                 if (tab === 'evidence') return;
                 setCoverageOpen(false);
-                setDetailCaseId(null);
-                setEvidenceAutoOpened(false);
+                setDetailCaseId(lastEvidenceCase.current);
+                setAutoReproduce(false);
+                setQuery('');
                 setTab('evidence');
               }}
             >
-              <ImageIcon size={14} />
+              <ImageIcon size={16} />
               <span>Evidence</span>
               {run && <span className="tab-count mono">{evCount}</span>}
             </button>
           </nav>
 
-          {run && (
+          {envUrl && (
             <div className="env-meta">
-              {envUrl && (
-                <a className="mono live-env-url" data-testid="env-url" href={envUrl} target="_blank" rel="noopener noreferrer">
-                  {envUrl.replace(/\/$/, '')}
-                </a>
-              )}
+              <Globe size={15} aria-hidden="true" />
+              <a className="mono live-env-url" data-testid="env-url" href={envUrl} title={envUrl} target="_blank" rel="noopener noreferrer">
+                {new URL(envUrl).host}
+              </a>
               <button
                 type="button"
                 className="live-account"
@@ -446,43 +485,48 @@ export function App() {
                 title="Manage login profiles for this URL"
                 onClick={() => setProfilesOpen(true)}
               >
-                <User size={12} />
+                <User size={15} />
                 <span>{accountLabel}</span>
               </button>
             </div>
           )}
-        </div>
+        </div>}
 
         <div className="workspace-body">
           <div className="main-col">
             <main className="main-scroll" id="main-content" tabIndex={-1}>
               {authError ? (
                 <div className="live-banner is-error" data-testid="pairing-banner" role="alert">
-                  <strong>Browser session is not paired.</strong>
+                  <strong>Could not connect to CaseSnap</strong>
                   <p>{authError}</p>
-                  <code className="mono">CaseSnap.Server pair</code>
+                  <button type="button" className="live-btn" onClick={() => window.location.reload()}>Retry</button>
                 </div>
-              ) : loading ? (
+              ) : loading || (run && !run.cases) ? (
                 <div className="live-empty-inline">Loading runs…</div>
               ) : !run ? (
                 <div className="live-empty" data-testid="empty-state">
-                  <h2>No test runs yet</h2>
-                  <p>Ask your AI agent to run a ticket through CaseSnap MCP.</p>
+                  <img src="/casesnap.png" width="104" alt="CaseSnap MCP" />
+                  <h2>Run your first ticket</h2>
+                  {window.caseSnapDesktop?.isDesktop && <p>Connect your agent from the tray menu → Connect AI client.</p>}
+                  <p>Send this prompt to your connected AI agent. Replace the ticket ID and URL with yours.</p>
                   <pre className="live-prompt mono" data-testid="sample-prompt">
                     {SAMPLE_PROMPT}
                   </pre>
                   <button
                     type="button"
-                    className="live-btn"
+                    className="live-btn live-btn-primary"
                     onClick={() => {
-                      navigator.clipboard?.writeText(SAMPLE_PROMPT).then(() => setCopiedPrompt(true));
+                      navigator.clipboard.writeText(SAMPLE_PROMPT).then(() => setCopiedPrompt(true))
+                        .catch(() => pushToast('Could not copy the prompt. Select the text to copy it.', { isError: true }));
                     }}
                   >
+                    <Copy size={13} aria-hidden="true" />
                     {copiedPrompt ? 'Copied' : 'Copy prompt'}
                   </button>
                 </div>
               ) : tab === 'pipeline' ? (
                 <PipelineView
+                  key={run.id}
                   run={run}
                   query={query}
                   expandedGroups={expandedGroups}
@@ -504,6 +548,7 @@ export function App() {
                 />
               ) : (
                 <EvidenceView
+                  key={run.id}
                   run={run}
                   filter={evidenceFilter}
                   query={query}
@@ -562,9 +607,9 @@ export function App() {
         <SettingsDialog
           themePref={themePref}
           coveragePreference={run?.coveragePreference}
-          hasActiveRun={Boolean(run)}
+          project={run?.project}
           onThemeChange={handleThemeChange}
-          onCoveragePreferenceChange={(pref) => void handleCoveragePrefChange(pref)}
+          onCoveragePreferenceChange={handleCoveragePrefChange}
           onClose={() => setSettingsOpen(false)}
         />
       )}

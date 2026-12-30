@@ -4,6 +4,10 @@ import { api, safeDownloadUrl } from '../../lib/api';
 import { formatBytes } from '../../lib/format';
 import type { DeleteEvidenceResponse } from '../../lib/types';
 
+function showDialog(dialog: HTMLDialogElement | null) {
+  dialog?.showModal();
+}
+
 export interface ExportDialogProps {
   runId: string;
   selectedCaseIds: string[];
@@ -13,7 +17,7 @@ export interface ExportDialogProps {
 
 export function ExportDialog({ runId, selectedCaseIds, onClose, onSuccess }: ExportDialogProps) {
   const [format, setFormat] = useState<'html' | 'zip'>('html');
-  const [scope, setScope] = useState<'run' | 'failed' | 'case'>('run');
+  const [scope, setScope] = useState<'run' | 'failed' | 'case'>(selectedCaseIds.length ? 'case' : 'run');
   const [includeSensitive, setIncludeSensitive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -38,7 +42,7 @@ export function ExportDialog({ runId, selectedCaseIds, onClose, onSuccess }: Exp
   }
 
   return (
-    <dialog className="live-dialog" data-testid="export-dialog" aria-label="Export report" open>
+    <dialog className="live-dialog" data-testid="export-dialog" aria-label="Export report" ref={showDialog} onCancel={onClose}>
       <form onSubmit={submit}>
         <header className="live-dialog-head">
           <h2>Export report</h2>
@@ -117,17 +121,17 @@ export function DeleteEvidenceDialog({ preview, onCancel, onConfirm }: DeleteEvi
   }
 
   return (
-    <dialog className="live-dialog" data-testid="confirm-dialog" aria-label="Delete evidence" open>
+    <dialog className="live-dialog" data-testid="confirm-dialog" aria-label="Delete all evidence" ref={showDialog} onCancel={onCancel}>
       <header className="live-dialog-head">
-        <h2>Delete evidence</h2>
+        <h2>Delete all evidence</h2>
         <button type="button" className="icon-btn" aria-label="Close" onClick={onCancel}>
           <X size={15} />
         </button>
       </header>
       <div className="live-dialog-body">
         <p className="live-dialog-copy">
-          Delete <strong>{preview.fileCount}</strong> evidence file(s) ({formatBytes(preview.totalBytes)}) for this
-          run? Original test cases and verdict are preserved.
+          Delete all <strong>{preview.fileCount}</strong> evidence files ({formatBytes(preview.totalBytes)}) from
+          run <strong>{preview.runId}</strong>? This cannot be undone. Cases and verdicts will remain.
         </p>
         {error && (
           <p className="live-dialog-error" role="alert">
@@ -146,7 +150,7 @@ export function DeleteEvidenceDialog({ preview, onCancel, onConfirm }: DeleteEvi
           disabled={busy}
           onClick={handleConfirm}
         >
-          Delete evidence
+          Delete all evidence
         </button>
       </footer>
     </dialog>

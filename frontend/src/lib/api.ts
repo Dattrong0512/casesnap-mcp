@@ -114,19 +114,13 @@ export function normalizeRun(raw: Partial<RunSummary> & Record<string, unknown>)
   const baseUrl = safeHttpUrl(String(raw.environment || raw.url || ''));
   const cases = Array.isArray(raw.cases) ? (raw.cases as TestCaseRecord[]) : undefined;
 
-  let resolvedUrl = baseUrl;
-  const firstStepVal = cases?.find((c) => c.steps?.length && c.steps[0]?.value)?.steps?.[0]?.value;
-  if (firstStepVal) {
-    const abs = safeHttpUrl(firstStepVal);
-    if (abs) {
-      resolvedUrl = abs;
-    } else if (baseUrl) {
-      try {
-        const joined = new URL(firstStepVal, baseUrl);
-        if (joined.protocol === 'http:' || joined.protocol === 'https:') resolvedUrl = joined.href;
-      } catch {
-        // Keep base URL.
-      }
+  let resolvedUrl = safeHttpUrl(String(raw.targetUrl || ''));
+  if (!resolvedUrl) {
+    const open = cases?.flatMap((c) => c.steps || []).find((s) => s.action === 'open' && s.value);
+    try {
+      resolvedUrl = open?.value ? safeHttpUrl(new URL(open.value, baseUrl || undefined).href) : baseUrl;
+    } catch {
+      resolvedUrl = baseUrl;
     }
   }
 

@@ -94,7 +94,10 @@ preview/
 **/__pycache__/
 **/*.pyc
 *.trx
-coverage/
+/coverage/
+frontend/coverage/
+desktop/coverage/
+backend/**/coverage/
 .codegraph/
 .serena/
 .testagent/

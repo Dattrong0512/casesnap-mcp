@@ -93,6 +93,13 @@ export interface CoverageData {
   files?: CoverageFile[];
 }
 
+export interface PipelineStep {
+  key: string;
+  label: string;
+  status: string;
+  summary: string;
+}
+
 export interface RunSummary {
   runId?: string;
   id: string;
@@ -102,6 +109,7 @@ export interface RunSummary {
   ticket: string;
   title: string;
   environment?: string;
+  targetUrl?: string | null;
   url: string;
   revision?: string;
   status?: string;
@@ -110,6 +118,8 @@ export interface RunSummary {
   coveragePreference?: CoveragePreference;
   coverage?: CoverageData | null;
   updatedAt?: string;
+  steps?: PipelineStep[];
+  progress?: { acTotal: number; acPassed: number };
   cases?: TestCaseRecord[];
 }
 

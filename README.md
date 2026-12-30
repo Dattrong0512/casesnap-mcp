@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/media/logo.svg" alt="CaseSnap MCP logo" width="68" height="68" />
+<img src="frontend/public/casesnap.png" alt="CaseSnap MCP logo" width="96" />
 
 # CaseSnap MCP
 
@@ -31,22 +31,23 @@ A local MCP server with a React + Electron desktop app (system tray included) th
 
 ## Install
 
-1. Download and run `casesnap-mcp-desktop-1.1.0-win-x64.exe` (or backend-only `casesnap-mcp-setup.exe`) from [the latest release](https://github.com/Dattrong0512/casesnap-mcp/releases/latest). *(Unsigned build; SmartScreen may warn.)*
-2. With your app running locally, send this prompt to your AI agent:
+1. Download the Windows installer (`casesnap-mcp-desktop-*-win-x64.exe`) from [Releases](https://github.com/Dattrong0512/casesnap-mcp/releases) and run it. SmartScreen may warn about unsigned builds.
+2. Right-click the CaseSnap icon in the system tray, choose **Connect AI client**, pick your client, and confirm setup.
+3. With your app running locally, send this prompt to your AI agent:
 
 > Use casesnap-mcp to test ticket AUTH-123 on http://localhost:5173, create the test cases, and collect evidence.
 
-Your agent runs the tests and returns a local link like `http://127.0.0.1:5278/runs/AUTH-123/R001`.
+Select **AUTH-123** in the CaseSnap desktop app to follow the run in **Pipeline** and review the results in **Evidence**.
 
 ## Features
 
 - **Two screens.** Track live progress on **Pipeline**, then review screenshots, videos, traces, and logs on **Evidence**.
-- **Desktop & system tray.** Open the React dashboard inside Electron; closing the window keeps the MCP host running in the tray.
+- **System tray.** Close the window to keep CaseSnap running in the background. Click the tray icon to reopen it.
 - **Clear agent split.** Your agent runs unit tests (`Agent reported`). CaseSnap MCP executes Playwright browser steps and records real evidence.
 - **Live Reproduce.** Re-run any browser case in a visible window with Pause/Resume/Stop while keeping original results intact.
 - **Saved login profiles.** Save URL-scoped accounts and post-login notes for your agent.
 - **Coverage diff.** Inspect line-level diffs and hover any line to see which tests hit it.
-- **Offline exports.** Export runs or failed cases as HTML reports or ZIP bundles.
+- **Offline exports.** Export a run, failed cases, or a selection as an HTML report or ZIP bundle.
 
 ## Architecture
 
@@ -61,7 +62,7 @@ Your agent runs the tests and returns a local link like `http://127.0.0.1:5278/r
 ## Privacy & Security
 
 - **Loopback only.** Listens only on `127.0.0.1` with `Host`, `Origin`, and `Sec-Fetch-Site` checks.
-- **Separated auth.** `stdio` uses a private Bearer token; the web UI uses a one-time `/pair` cookie.
+- **Separated auth.** `stdio` uses a private Bearer token. The desktop app pairs with the local host on startup.
 - **No source indexing.** Stores only runs, evidence, and sanitized DOM context in local SQLite.
 - **Protected secrets.** Saved passwords use Windows DPAPI; logs and default exports redact secrets.
 
