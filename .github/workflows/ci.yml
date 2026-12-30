@@ -49,6 +49,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - name: Configure NuGet.org for Windows runtime packs
+        shell: pwsh
+        run: |
+          $nugetConfig = Join-Path $env:APPDATA "NuGet\NuGet.Config"
+          New-Item -ItemType Directory -Force -Path (Split-Path $nugetConfig) | Out-Null
+          dotnet nuget add source https://api.nuget.org/v3/index.json --name nuget.org-ci --configfile $nugetConfig --store-password-in-clear-text 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            dotnet nuget remove source nuget.org-ci --configfile $nugetConfig 2>$null
+            dotnet nuget add source https://api.nuget.org/v3/index.json --name nuget.org-ci --configfile $nugetConfig --store-password-in-clear-text
+          }
       - name: Build React frontend
         run: cd frontend && npm ci && npm run build
       - name: Install desktop dependencies
@@ -80,6 +90,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - name: Configure NuGet.org for Windows runtime packs
+        shell: pwsh
+        run: |
+          $nugetConfig = Join-Path $env:APPDATA "NuGet\NuGet.Config"
+          New-Item -ItemType Directory -Force -Path (Split-Path $nugetConfig) | Out-Null
+          dotnet nuget add source https://api.nuget.org/v3/index.json --name nuget.org-ci --configfile $nugetConfig --store-password-in-clear-text 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            dotnet nuget remove source nuget.org-ci --configfile $nugetConfig 2>$null
+            dotnet nuget add source https://api.nuget.org/v3/index.json --name nuget.org-ci --configfile $nugetConfig --store-password-in-clear-text
+          }
       - name: Build React frontend
         run: cd frontend && npm ci && npm run build
       - name: Build Linux tarball
