@@ -123,7 +123,10 @@ public sealed class McpJsonRpcTests : IDisposable
 
             var result = doc.RootElement.GetProperty("result");
             Assert.Equal("2025-06-18", result.GetProperty("protocolVersion").GetString());
-            Assert.Equal("casesnap-mcp", result.GetProperty("serverInfo").GetProperty("name").GetString());
+            var serverInfo = result.GetProperty("serverInfo");
+            var serverVersion = typeof(Options.CaseSnapOptions).Assembly.GetName().Version!.ToString(3);
+            Assert.Equal("casesnap-mcp", serverInfo.GetProperty("name").GetString());
+            Assert.Equal(serverVersion, serverInfo.GetProperty("version").GetString());
             var caps = result.GetProperty("capabilities");
             Assert.True(caps.TryGetProperty("tools", out _));
             Assert.True(caps.TryGetProperty("resources", out _));

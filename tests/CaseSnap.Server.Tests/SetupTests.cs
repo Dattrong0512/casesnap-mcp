@@ -275,6 +275,7 @@ public sealed class SetupTests : IDisposable
         var statePath = Path.Combine(_dataDir, "setup-state.json");
         Assert.True(File.Exists(statePath));
         using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(statePath));
+        Assert.Equal(typeof(Setup).Assembly.GetName().Version!.ToString(3), doc.RootElement.GetProperty("version").GetString());
         Assert.False(doc.RootElement.GetProperty("autostartEnabled").GetBoolean());
         Assert.Equal(_binPath, doc.RootElement.GetProperty("binaryPath").GetString());
     }

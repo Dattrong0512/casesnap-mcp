@@ -1,0 +1,65 @@
+root = true
+
+[*.cs]
+charset = utf-8-bom
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Explicit types over var
+csharp_style_var_for_built_in_types = false:silent
+csharp_style_var_when_type_is_apparent = false:silent
+csharp_style_var_elsewhere = false:silent
+
+# Namespaces (block-scoped default; preserve file-scoped where existing)
+csharp_style_namespace_declarations = block_scoped:silent
+
+# Expression-bodied members
+csharp_style_expression_bodied_properties = true:silent
+csharp_style_expression_bodied_accessors = true:silent
+csharp_style_expression_bodied_lambdas = true:silent
+
+# Braces, Allman layout, and single-line guard clauses
+csharp_prefer_braces = true:silent
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_preserve_single_line_blocks = true
+csharp_preserve_single_line_statements = true
+
+# Naming rules
+dotnet_naming_style.pascal_case.capitalization = pascal_case
+dotnet_naming_style.camel_case.capitalization = camel_case
+dotnet_naming_style.underscore_camel_case.capitalization = camel_case
+dotnet_naming_style.underscore_camel_case.required_prefix = _
+
+dotnet_naming_symbols.constants.applicable_kinds = field
+dotnet_naming_symbols.constants.required_modifiers = const
+
+dotnet_naming_symbols.public_protected_members.applicable_kinds = class, struct, interface, enum, delegate, method, property
+dotnet_naming_symbols.public_protected_members.applicable_accessibilities = public, protected, protected_internal
+
+dotnet_naming_symbols.private_protected_fields.applicable_kinds = field
+dotnet_naming_symbols.private_protected_fields.applicable_accessibilities = private, protected, private_protected
+
+dotnet_naming_symbols.private_methods.applicable_kinds = method
+dotnet_naming_symbols.private_methods.applicable_accessibilities = private
+
+dotnet_naming_rule.constants_match_neighbors.severity = none
+dotnet_naming_rule.constants_match_neighbors.symbols = constants
+dotnet_naming_rule.constants_match_neighbors.style = pascal_case
+
+dotnet_naming_rule.public_protected_members_should_be_pascal_case.severity = silent
+dotnet_naming_rule.public_protected_members_should_be_pascal_case.symbols = public_protected_members
+dotnet_naming_rule.public_protected_members_should_be_pascal_case.style = pascal_case
+
+dotnet_naming_rule.private_protected_fields_should_be_underscore_camel_case.severity = silent
+dotnet_naming_rule.private_protected_fields_should_be_underscore_camel_case.symbols = private_protected_fields
+dotnet_naming_rule.private_protected_fields_should_be_underscore_camel_case.style = underscore_camel_case
+
+dotnet_naming_rule.private_methods_should_be_camel_case.severity = silent
+dotnet_naming_rule.private_methods_should_be_camel_case.symbols = private_methods
+dotnet_naming_rule.private_methods_should_be_camel_case.style = camel_case

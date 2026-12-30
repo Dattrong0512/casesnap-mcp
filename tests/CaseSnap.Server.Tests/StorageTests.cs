@@ -68,17 +68,12 @@ public sealed class StorageTests : IDisposable
         Assert.Equal(Path.Combine(Path.GetFullPath(tempDir), "exports"), store.ExportsRoot);
         Assert.Equal(Path.Combine(Path.GetFullPath(tempDir), "casesnap-mcp.db"), store.DatabasePath);
 
-        // Verify appsettings.json does not hardcode relative "data" override
-        var appSettingsPath = Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "CaseSnap.Server", "appsettings.json"));
-        if (File.Exists(appSettingsPath))
+        var appSettingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        using var doc = JsonDocument.Parse(File.ReadAllText(appSettingsPath));
+        if (doc.RootElement.TryGetProperty("CaseSnap", out var cs) &&
+            cs.TryGetProperty("DataDirectory", out var dd))
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(appSettingsPath));
-            if (doc.RootElement.TryGetProperty("CaseSnap", out var cs) &&
-                cs.TryGetProperty("DataDirectory", out var dd))
-            {
-                Assert.True(string.IsNullOrWhiteSpace(dd.GetString()));
-            }
+            Assert.True(string.IsNullOrWhiteSpace(dd.GetString()));
         }
     }
 

@@ -53,8 +53,10 @@ jobs:
         run: cd frontend && npm ci && npm run typecheck && npm run build
       - name: Build Electron desktop shell
         run: cd desktop && npm ci && npm run typecheck && npm run build
+      - name: Install UI test dependencies & Chromium
+        run: cd tests/ui && npm ci && npx playwright install --with-deps chromium
       - name: Run server test suite
-        run: dotnet test CaseSnap.sln --configuration Release
+        run: xvfb-run -a dotnet test CaseSnap.sln --configuration Release
       - name: Run packaging contract & signing tests
         run: dotnet test tests/packaging/CaseSnap.Packaging.Tests.csproj --configuration Release
 
@@ -74,11 +76,14 @@ jobs:
       - name: Install desktop dependencies
         run: cd desktop && npm ci
       - name: Prepare Authenticode certificate (if configured)
-        if: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 != '' }}
         shell: pwsh
         env:
           WINDOWS_SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 }}
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGN_CERT_BASE64)) {
+            Write-Host "No Authenticode certificate secret configured; skipping."
+            exit 0
+          }
           $certPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
           [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_SIGN_CERT_BASE64))
           "WINDOWS_SIGN_CERT_PATH=$certPath" | Out-File -FilePath $env:GITHUB_ENV -Append
@@ -272,11 +277,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ needs.test.outputs.tag }}"
+          VERSION="${{ needs.test.outputs.version }}"
+          DESKTOP_INSTALLER="casesnap-mcp-desktop-${VERSION}-win-x64.exe"
+          test -f "artifacts/release/${DESKTOP_INSTALLER}"
           NOTES_FILE="artifacts/release-notes.md"
           cat > "$NOTES_FILE" <<EOF
           ## CaseSnap MCP ${TAG}
 
           ### Release Assets
+          - Windows x64 desktop installer (Electron): \`${DESKTOP_INSTALLER}\`
           - Windows x64 installer: \`casesnap-mcp-setup.exe\`
           - Windows x64 portable ZIP: \`casesnap-mcp-win-x64.zip\`
           - macOS Apple Silicon: \`casesnap-mcp-arm64.dmg\`
@@ -285,7 +294,7 @@ jobs:
           - Verification files: \`SHA256SUMS\`, \`update-manifest.json\`, \`update-manifest.sig\`, \`build-manifest.json\`
 
           ### Verified Platforms
-          - Windows 11 x64 (per-user installer & portable ZIP)
+          - Windows 11 x64 (Electron desktop installer, per-user installer & portable ZIP)
           - macOS Apple Silicon (arm64) & macOS Intel (x86_64)
           - Ubuntu 24.04 LTS x64
 
@@ -298,6 +307,7 @@ jobs:
             --draft \
             --title "CaseSnap MCP ${TAG}" \
             --notes-file "$NOTES_FILE" \
+            "artifacts/release/${DESKTOP_INSTALLER}" \
             artifacts/release/casesnap-mcp-setup.exe \
             artifacts/release/casesnap-mcp-win-x64.zip \
             artifacts/release/casesnap-mcp-arm64.dmg \

@@ -573,7 +573,7 @@ public static class Setup
             .ToList();
 
         var state = new SetupState(
-            Version: "1.0.0",
+            Version: CaseSnapOptions.BuildVersion,
             BinaryPath: binaryPath,
             DataDirectory: dataRoot,
             ServerName: serverName,
