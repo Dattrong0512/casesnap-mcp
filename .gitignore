@@ -1,0 +1,42 @@
+# .NET build outputs
+**/bin/
+**/obj/
+*.user
+*.suo
+*.nupkg
+*.snupkg
+
+# Local runtime data and scratch artifacts
+data/
+src/**/data/
+artifacts/
+preview/screenshots/
+*.tmp
+
+# Workspace & editor tooling
+.codegraph/
+.vscode/
+.idea/
+.vs/
+.DS_Store
+Thumbs.db
+
+# Node, Playwright, Python, and generated test outputs
+**/node_modules/
+**/test-results/
+**/playwright-report/
+**/TestResults/
+**/__pycache__/
+**/*.pyc
+*.trx
+coverage/
+
+# Package and release build outputs
+dist/
+out/
+publish/
+packaging/output/
+casesnap-mcp-*.exe
+casesnap-mcp-*.zip
+casesnap-mcp-*.dmg
+casesnap-mcp-*.tar.gz

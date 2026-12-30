@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>CaseSnap.Server</RootNamespace>
+    <AssemblyName>CaseSnap.Server</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Update="wwwroot/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../preview/shell.css;../../preview/detail.css;../../preview/profiles.css;../../preview/coverage.css;../../preview/groups.js;../../preview/coverage.js"
+             Link="wwwroot/shared/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <AssemblyMetadata Include="CaseSnap.Update.Repository" Value="$(CaseSnapUpdateRepository)" Condition="'$(CaseSnapUpdateRepository)' != ''" />
+    <AssemblyMetadata Include="CaseSnap.Update.PublicKeyPem" Value="$(CaseSnapUpdatePublicKeyPem)" Condition="'$(CaseSnapUpdatePublicKeyPem)' != ''" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.66.1" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
+  </ItemGroup>
+
+</Project>

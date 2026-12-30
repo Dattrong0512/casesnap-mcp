@@ -1,0 +1,298 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 1.0.0)"
+        required: true
+        type: string
+      publish:
+        description: "Publish draft release after all gates pass (requires release-publish approval)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+          else
+            VERSION="${{ inputs.version }}"
+            VERSION="${VERSION#v}"
+            TAG="v${VERSION}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Run server test suite
+        run: dotnet test CaseSnap.sln --configuration Release
+      - name: Run packaging contract & signing tests
+        run: dotnet test tests/packaging/CaseSnap.Packaging.Tests.csproj --configuration Release
+
+  package-windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Prepare Authenticode certificate (if configured)
+        if: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 != '' }}
+        shell: pwsh
+        env:
+          WINDOWS_SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 }}
+        run: |
+          $certPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_SIGN_CERT_BASE64))
+          "WINDOWS_SIGN_CERT_PATH=$certPath" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Build Windows x64 installer (casesnap-mcp-setup.exe) and portable ZIP (casesnap-mcp-win-x64.zip)
+        shell: pwsh
+        env:
+          WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
+        run: |
+          ./scripts/package-windows.ps1 `
+            -Version "${{ needs.test.outputs.version }}" `
+            -OutputDir artifacts/dist
+      - name: Run Windows isolated smoke test
+        shell: pwsh
+        run: |
+          ./scripts/smoke-package.ps1 `
+            -SetupExe artifacts/dist/casesnap-mcp-setup.exe `
+            -PortableZip artifacts/dist/casesnap-mcp-win-x64.zip `
+            -CommitSha "${{ github.sha }}" `
+            -AttestationOut artifacts/attestations/smoke-windows-x64.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows-x64
+          path: |
+            artifacts/dist/casesnap-mcp-setup.exe
+            artifacts/dist/casesnap-mcp-win-x64.zip
+            artifacts/attestations/smoke-windows-x64.json
+          if-no-files-found: error
+
+  package-linux:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build Linux x64 tarball (casesnap-mcp-linux-x64.tar.gz)
+        run: ./scripts/package-linux.sh --version "${{ needs.test.outputs.version }}" --output-dir artifacts/dist
+      - name: Run Linux isolated smoke test
+        run: |
+          ./scripts/smoke-package.sh \
+            --artifact artifacts/dist/casesnap-mcp-linux-x64.tar.gz \
+            --commit-sha "${{ github.sha }}" \
+            --attestation-out artifacts/attestations/smoke-linux-x64.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux-x64
+          path: |
+            artifacts/dist/casesnap-mcp-linux-x64.tar.gz
+            artifacts/attestations/smoke-linux-x64.json
+          if-no-files-found: error
+
+  package-macos-arm64:
+    needs: test
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build, sign, notarize, and verify macOS arm64 DMG (casesnap-mcp-arm64.dmg)
+        env:
+          MACOS_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          SIGN_FLAG=""
+          if [[ "${{ github.ref }}" == refs/tags/v* && -n "$MACOS_CODESIGN_IDENTITY" ]]; then
+            SIGN_FLAG="--require-signing"
+          fi
+          ./scripts/package-macos.sh --arch arm64 --version "${{ needs.test.outputs.version }}" --output-dir artifacts/dist $SIGN_FLAG
+      - name: Run macOS arm64 isolated smoke test
+        run: |
+          ./scripts/smoke-package.sh \
+            --artifact artifacts/dist/casesnap-mcp-arm64.dmg \
+            --expected-arch arm64 \
+            --commit-sha "${{ github.sha }}" \
+            --attestation-out artifacts/attestations/smoke-macos-arm64.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos-arm64
+          path: |
+            artifacts/dist/casesnap-mcp-arm64.dmg
+            artifacts/attestations/smoke-macos-arm64.json
+          if-no-files-found: error
+
+  package-macos-x64:
+    needs: test
+    runs-on: macos-13
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify native Intel x86_64 runner CPU
+        run: |
+          HOST_ARCH="$(uname -m)"
+          echo "Runner CPU architecture: $HOST_ARCH"
+          test "$HOST_ARCH" = "x86_64"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build, verify native Intel runtime (libonnxruntime.dylib), and package macOS x64 DMG (casesnap-mcp-x64.dmg)
+        env:
+          MACOS_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CASESNAP_OSX_X64_ONNXRUNTIME_LIB: ${{ vars.CASESNAP_OSX_X64_ONNXRUNTIME_LIB }}
+        run: |
+          SIGN_FLAG=""
+          if [[ "${{ github.ref }}" == refs/tags/v* && -n "$MACOS_CODESIGN_IDENTITY" ]]; then
+            SIGN_FLAG="--require-signing"
+          fi
+          ./scripts/package-macos.sh --arch x64 --version "${{ needs.test.outputs.version }}" --output-dir artifacts/dist $SIGN_FLAG
+      - name: Run native Intel macOS x64 isolated smoke test
+        run: |
+          ./scripts/smoke-package.sh \
+            --artifact artifacts/dist/casesnap-mcp-x64.dmg \
+            --expected-arch x86_64 \
+            --commit-sha "${{ github.sha }}" \
+            --attestation-out artifacts/attestations/smoke-macos-x64.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos-x64
+          path: |
+            artifacts/dist/casesnap-mcp-x64.dmg
+            artifacts/attestations/smoke-macos-x64.json
+          if-no-files-found: error
+
+  draft-release:
+    needs: [test, package-windows, package-linux, package-macos-arm64, package-macos-x64]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts/incoming
+      - name: Collect release assets and smoke attestations
+        shell: bash
+        run: |
+          mkdir -p artifacts/release artifacts/attestations
+          find artifacts/incoming -type f \( -name "casesnap-mcp-*" \) -exec cp {} artifacts/release/ \;
+          find artifacts/incoming -type f \( -name "smoke-*.json" \) -exec cp {} artifacts/attestations/ \;
+          ls -la artifacts/release artifacts/attestations
+      - name: Generate SHA256SUMS, update-manifest.json, update-manifest.sig, build-manifest.json & enforce gates
+        shell: pwsh
+        env:
+          UPDATE_MANIFEST_SIGNING_KEY_PEM: ${{ secrets.UPDATE_MANIFEST_SIGNING_KEY_PEM }}
+          UPDATE_MANIFEST_PUBLIC_KEY_PEM: ${{ secrets.UPDATE_MANIFEST_PUBLIC_KEY_PEM }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:UPDATE_MANIFEST_SIGNING_KEY_PEM)) {
+            throw "Release gate blocked: UPDATE_MANIFEST_SIGNING_KEY_PEM secret is required to sign update-manifest.json."
+          }
+          ./scripts/package-release-manifest.ps1 `
+            -DistDir artifacts/release `
+            -AttestationDir artifacts/attestations `
+            -Version "${{ needs.test.outputs.version }}" `
+            -CommitSha "${{ github.sha }}" `
+            -RequireAllTargets
+          ./scripts/package-release-manifest.ps1 `
+            -DistDir artifacts/release `
+            -AttestationDir artifacts/attestations `
+            -CommitSha "${{ github.sha }}" `
+            -Verify `
+            -RequireAllTargets
+      - name: Create Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ needs.test.outputs.tag }}"
+          NOTES_FILE="artifacts/release-notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          ## CaseSnap MCP ${TAG}
+
+          ### Release Assets
+          - Windows x64 installer: \`casesnap-mcp-setup.exe\`
+          - Windows x64 portable ZIP: \`casesnap-mcp-win-x64.zip\`
+          - macOS Apple Silicon: \`casesnap-mcp-arm64.dmg\`
+          - macOS Intel (native x86_64 verified): \`casesnap-mcp-x64.dmg\`
+          - Linux x64 (Ubuntu 24.04 reference): \`casesnap-mcp-linux-x64.tar.gz\`
+          - Verification files: \`SHA256SUMS\`, \`update-manifest.json\`, \`update-manifest.sig\`, \`build-manifest.json\`
+
+          ### Verified Platforms
+          - Windows 11 x64 (per-user installer & portable ZIP)
+          - macOS Apple Silicon (arm64) & macOS Intel (x86_64)
+          - Ubuntu 24.04 LTS x64
+
+          ### Quick Connect
+          Run the installer once to place the launcher at its stable per-user path and execute \`CaseSnap.Server setup\`.
+
+          Commit: \`${{ github.sha }}\`
+          EOF
+          gh release create "$TAG" \
+            --draft \
+            --title "CaseSnap MCP ${TAG}" \
+            --notes-file "$NOTES_FILE" \
+            artifacts/release/casesnap-mcp-setup.exe \
+            artifacts/release/casesnap-mcp-win-x64.zip \
+            artifacts/release/casesnap-mcp-arm64.dmg \
+            artifacts/release/casesnap-mcp-x64.dmg \
+            artifacts/release/casesnap-mcp-linux-x64.tar.gz \
+            artifacts/release/SHA256SUMS \
+            artifacts/release/update-manifest.json \
+            artifacts/release/update-manifest.sig \
+            artifacts/release/build-manifest.json
+
+  publish-release:
+    needs: [test, draft-release]
+    runs-on: ubuntu-24.04
+    environment: release-publish
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.publish == true }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish draft release and verify public asset checksums
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_MANIFEST_PUBLIC_KEY_PEM: ${{ secrets.UPDATE_MANIFEST_PUBLIC_KEY_PEM }}
+        run: |
+          $tag = "${{ needs.test.outputs.tag }}"
+          gh release edit $tag --draft=false
+          $verifyDir = Join-Path $env:RUNNER_TEMP "published-verify"
+          New-Item -ItemType Directory -Force -Path $verifyDir | Out-Null
+          gh release download $tag --dir $verifyDir
+          ./scripts/package-release-manifest.ps1 `
+            -DistDir $verifyDir `
+            -Verify `
+            -RequireAllTargets

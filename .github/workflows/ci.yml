@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Run server tests
+        run: dotnet test CaseSnap.sln --configuration Release
+      - name: Run packaging tests
+        run: dotnet test tests/packaging/CaseSnap.Packaging.Tests.csproj --configuration Release
+
+  packaging-dry-run-windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Run Windows packaging tests
+        run: dotnet test tests/packaging/CaseSnap.Packaging.Tests.csproj --configuration Release
+      - name: Build unsigned Windows packages
+        shell: pwsh
+        run: ./scripts/package-windows.ps1 -Version 0.0.0-ci
+      - name: Run Windows isolated smoke test
+        shell: pwsh
+        run: ./scripts/smoke-package.ps1 -SetupExe artifacts/dist/casesnap-mcp-setup.exe -PortableZip artifacts/dist/casesnap-mcp-win-x64.zip
+
+  packaging-dry-run-linux:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build Linux tarball
+        run: ./scripts/package-linux.sh --version 0.0.0-ci
+      - name: Run Linux isolated smoke test
+        run: ./scripts/smoke-package.sh --artifact artifacts/dist/casesnap-mcp-linux-x64.tar.gz
