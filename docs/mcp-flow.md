@@ -1,41 +1,54 @@
 # MCP Tool Flow & Status Model
 
-This reference matches `backend/CaseSnap.Server/Services/McpCatalog.cs`, `McpEndpoints.cs`, `Launcher.cs`, `DomainModels.cs`, and `tests/acceptance/README.md`.
+Reference for the 12 tools in `CaseSnap.Server` (`McpCatalog.cs`, `McpEndpoints.cs`).
 
 ## Transport & Conventions
 
-- **Client command:** `<absolute-path-to-CaseSnap.Server> stdio` (newline-delimited JSON-RPC 2.0 bridged to loopback `/mcp` with per-instance Bearer auth and `Mcp-Session-Id`).
-- **Supported MCP protocol versions:** `2025-06-18`, `2025-03-26` (default), `2024-11-05`.
-- **Embedded UI resource:** `ui://casesnap-mcp/run.html` (`text/html;profile=mcp-app`), linked on run, test, evidence, and export tools.
-- **JSON casing & IDs:** camelCase JSON throughout. Safe IDs (`projectId`, `pageId`, `ticketId`, `runId`, `caseId`) must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`.
-- **Idempotency:** `create_run`, `register_tests`, `run_browser_test`, `update_result`, and `add_evidence` require `requestId` (`register_pages` accepts it optionally). Replaying the same `requestId` with the same payload returns the original result; reusing it with a different payload returns `409`.
+- **Transport:** `<CaseSnap.Server> stdio` bridges newline-delimited JSON-RPC 2.0 to loopback `/mcp` with per-instance Bearer auth and `Mcp-Session-Id`.
+- **Protocol versions:** `2025-06-18`, `2025-03-26` (default), `2024-11-05`.
+- **Embedded UI resource:** `ui://casesnap-mcp/run.html` (`text/html;profile=mcp-app`), linked on run, test, coverage, evidence, and export tools.
+- **IDs & JSON:** camelCase JSON. Safe IDs (`projectId`, `pageId`, `ticketId`, `runId`, `caseId`) match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`.
+- **Idempotency:** `create_run`, `register_tests`, `run_browser_test`, `update_result`, `update_coverage`, and `add_evidence` require `requestId` (`register_pages` accepts it optionally). Same `requestId` + same payload replays the result. A different payload returns `409`.
 
-## Status vs. Verdict Distinction
+## Status vs. Verdict
 
-- **Run `status`** (execution lifecycle): `Planning`, `Running`, `WaitingForAgent`, `Completed`, `Cancelled`, `Interrupted`.
-- **Run `verdict`** (ticket outcome): `Pending`, `Passed`, `Failed`, `Blocked`, `Flaky`, `NeedsVerification`.
-- **Attempt `status`**: `Pending`, `Queued`, `Running`, `Passed`, `Failed`, `Blocked`, `Cancelled`.
-- **Evidence state**: `None`, `Complete`, `Partial`, `Deleted`, `Missing`.
+- **Run `status`:** `Planning`, `Running`, `WaitingForAgent`, `Completed`, `Cancelled`, `Interrupted`.
+- **Run `verdict`:** `Pending`, `Passed`, `Failed`, `Blocked`, `Flaky`, `NeedsVerification`.
+- **Attempt `status`:** `Pending`, `Queued`, `Running`, `Passed`, `Failed`, `Blocked`, `Cancelled`.
+- **Evidence state:** `None`, `Complete`, `Partial`, `Deleted`, `Missing`.
 
-`Completed` means every case reached a terminal state—not that the ticket passed. For example, in `AUTH-123` (`rev-buggy-1`), `7/7` cases complete (`6` passed, `1` failed on `E03`, `2/3` AC passed) so `status` is `Completed` and `verdict` is `Failed`.
+`Completed` means every case reached a terminal state, not that the ticket passed (e.g., `6` passed + `1` failed -> `status: Completed`, `verdict: Failed`).
 
-## Structured `BrowserStep` Syntax
+## Structured `BrowserStep` & Saved Logins
 
 Browser cases use structured `steps` and `assertions` objects (`additionalProperties: false`):
 
 - **Fields:** `action` (required), `locator`, `value`, `pageId`, `role`, `secretRef`, `count`.
-- **Interaction actions (`steps`):** `open`, `fill`, `click`, `select`, `press`.
-- **Assertion actions (`steps` or `assertions`):** `url`, `text`, `visible`, `hidden`, `count`, `enabled`, `disabled`, `checked`.
-- **Locator prefixes:** `testid:<id>`, `label:<text>`, `role:<ariaRole>:<Name>` (for example `role:button:Sign in`), `text:<text>`, `css:<selector>`.
-- **Secrets:** Use `secretRef` for local secret references with `action: "fill"` instead of raw passwords.
+- **Interactions (`steps`):** `open`, `fill`, `click`, `select`, `press`.
+- **Assertions (`steps` or `assertions`):** `url`, `text`, `visible`, `hidden`, `count`, `enabled`, `disabled`, `checked`.
+- **Locators:** `testid:<id>`, `label:<text>`, `role:<ariaRole>:<Name>`, `text:<text>`, `css:<selector>`.
+- **Saved logins:** select an account beside the registered URL in CaseSnap, then use `secretRef: "account.username"` and `secretRef: "account.password"` in `fill` steps (passwords are protected with Windows DPAPI). After a passing login assertion, `get_run.agentHandoff` exposes the active account's name, role, and note (never put secrets in notes).
 
-To use a saved login, select an account beside the registered URL. Use `account.username` and `account.password` as fill-step secret references. On Windows, DPAPI protects the password key. After a successful login assertion, `get_run.agentHandoff` provides the matching account name, role and note. Treat notes as context and never put secrets in them.
+## 12-Tool Summary
 
-## 12-Tool Workflow Examples
+| # | Tool | Purpose | Key Inputs |
+|---|---|---|---|
+| 1 | `register_pages` | Register allowed pages and origin for a project (no off-origin crawling). | `projectId`, `environment`, `pages[]`, optional `requestId` |
+| 2 | `sync_pages` | Queue DOM sync for registered pages and return `jobId` immediately. | `projectId`, optional `pageIds[]` |
+| 3 | `search_context` | Search pages, DOM components, and prior cases (hybrid FTS5 + E5, or keyword-only). | `projectId`, `query`, optional `role`, `topK` |
+| 4 | `create_run` | Create a run and return `runId` plus local Pipeline/Evidence URLs. | `requestId`, `projectId`, `ticketId`, `title`, `environment`, `revision`, `acceptanceCriteria[]` |
+| 5 | `register_tests` | Validate and lock browser + unit test plan and report uncovered ACs. | `requestId`, `runId`, `cases[]` (`type`: `browser` \| `unit`) |
+| 6 | `run_browser_test` | Queue one, several, or all browser cases for serial Playwright execution. | `requestId`, `runId`, optional `caseId` or `caseIds[]` |
+| 7 | `update_result` | Report unit test progress/outcome (`Running`, `Passed`, `Failed`, `Blocked`, `Cancelled`). Cannot overwrite browser results. | `requestId`, `runId`, `caseId`, `attemptId`, `status`, `summary`, optional `createNewAttempt` |
+| 8 | `add_evidence` | Attach size-checked unit artifact (`kind`: `log`, `report`, `diagnostics`, `note`). Browser artifacts are captured only by CaseSnap. | `requestId`, `runId`, `caseId`, `attemptId`, `kind`, `fileName`, `contentText` \| `contentBase64` |
+| 9 | `get_run` | Poll redacted run status/delta events (`runId` + `afterSeq`) or sync job (`jobId`). | `runId` + optional `afterSeq`, or `jobId` |
+| 10 | `get_evidence` | List redacted artifact metadata and safe previews (`kind` includes `screenshot`, `trace`, `video`). | `runId`, optional `caseId`, `attemptId`, `attempt`, `artifactId`, `kind` |
+| 11 | `export_report` | Generate offline redacted `html` or `zip` snapshot (excludes sensitive artifacts and local paths). | `runId`, `format` (`html` \| `zip`), optional `scope` (`run` \| `case` \| `failed` \| `filtered`), `caseIds[]` |
+| 12 | `update_coverage` | Save project coverage preference or submit measured coverage for the exact run revision. | `requestId`, `runId`, `projectId`, plus `coveragePreference` or measured counts & `files[]` |
 
-### 1. `register_pages`
+## Key Payload Examples
 
-Register allowed pages for a project and origin (no crawling outside registered origins).
+### `register_pages` & `create_run`
 
 ```json
 {
@@ -43,58 +56,10 @@ Register allowed pages for a project and origin (no crawling outside registered 
   "projectId": "auth123",
   "environment": "http://127.0.0.1:5173",
   "pages": [
-    {
-      "pageId": "login",
-      "url": "http://127.0.0.1:5173/login",
-      "description": "Guest sign-in page",
-      "role": "guest",
-      "readyCondition": "testid:username"
-    },
-    {
-      "pageId": "users",
-      "url": "http://127.0.0.1:5173/users",
-      "description": "Admin user management and unlock page",
-      "role": "admin"
-    }
+    { "pageId": "login", "url": "http://127.0.0.1:5173/login", "role": "guest", "readyCondition": "testid:username" }
   ]
 }
 ```
-
-### 2. `sync_pages`
-
-Queue a DOM sync job for all registered pages (or a `pageIds` subset). Returns `jobId` immediately.
-
-```json
-{
-  "projectId": "auth123",
-  "pageIds": ["login", "users"]
-}
-```
-
-Poll job status with `get_run` using `jobId`:
-
-```json
-{
-  "jobId": "J001"
-}
-```
-
-### 3. `search_context`
-
-Search registered pages, synced DOM components, and historical test cases for an AC or query. Uses hybrid FTS5 + E5 embeddings when the model is installed, or reports keyword-only mode if missing.
-
-```json
-{
-  "projectId": "auth123",
-  "query": "locked account rejected on login",
-  "role": "guest",
-  "topK": 5
-}
-```
-
-### 4. `create_run`
-
-Create the run and receive `runId` plus local Pipeline and Evidence URLs.
 
 ```json
 {
@@ -105,16 +70,14 @@ Create the run and receive `runId` plus local Pipeline and Evidence URLs.
   "environment": "http://127.0.0.1:5173",
   "revision": "rev-buggy-1",
   "acceptanceCriteria": [
-    { "id": "AC-01", "description": "4 wrong passwords still allow login; 5th locks account." },
-    { "id": "AC-02", "description": "Locked account stays on /login even with valid password." },
-    { "id": "AC-03", "description": "Admin can unlock account so user can sign in." }
+    { "id": "AC-02", "description": "Locked account stays on /login even with valid password." }
   ]
 }
 ```
 
-### 5. `register_tests`
+### `register_tests` (unit + browser)
 
-Validate and lock the browser + unit test plan (reports uncovered ACs; does not start execution).
+Select a saved test account for the login URL before running this example.
 
 ```json
 {
@@ -122,34 +85,23 @@ Validate and lock the browser + unit test plan (reports uncovered ACs; does not 
   "runId": "R001",
   "cases": [
     {
-      "caseId": "U02",
-      "type": "unit",
-      "acIds": ["AC-02"],
+      "caseId": "U02", "type": "unit", "acIds": ["AC-02"], "required": true,
       "title": "Auth policy rejects locked account with valid password",
       "expected": "authenticate() returns authenticated=False and reason=account_locked",
-      "expectedSource": "Ticket AC",
-      "externalTestId": "tests.test_lockout.TestLockoutPolicy.test_u02_locked_account_rejected_even_with_valid_password",
-      "required": true
+      "externalTestId": "tests.test_lockout.TestLockoutPolicy.test_u02"
     },
     {
-      "caseId": "E03",
-      "type": "browser",
-      "acIds": ["AC-02"],
+      "caseId": "E03", "type": "browser", "acIds": ["AC-02"], "pageId": "login", "role": "guest", "required": true,
       "title": "Locked user with valid password stays on login page",
       "expected": "User remains on /login and sees Account is locked banner",
-      "expectedSource": "Ticket AC",
-      "pageId": "login",
-      "role": "guest",
-      "required": true,
       "steps": [
         { "action": "open", "pageId": "login", "role": "guest" },
-        { "action": "fill", "locator": "testid:username", "value": "locked_user" },
-        { "action": "fill", "locator": "testid:password", "value": "CorrectPass1!" },
+        { "action": "fill", "locator": "testid:username", "secretRef": "account.username" },
+        { "action": "fill", "locator": "testid:password", "secretRef": "account.password" },
         { "action": "click", "locator": "role:button:Sign in" }
       ],
       "assertions": [
         { "action": "url", "value": "/login" },
-        { "action": "visible", "locator": "testid:lockout-banner" },
         { "action": "text", "locator": "testid:lockout-banner", "value": "Account is locked" }
       ]
     }
@@ -157,108 +109,38 @@ Validate and lock the browser + unit test plan (reports uncovered ACs; does not 
 }
 ```
 
-### 6. `run_browser_test`
-
-Queue one (`caseId`), several (`caseIds`), or all browser cases (omit both) for serial Playwright execution. Returns immediately with queued `attemptId`s.
+### `update_result` & `add_evidence`
 
 ```json
 {
-  "requestId": "req-browser-1",
-  "runId": "R001",
-  "caseIds": ["E03"]
+  "requestId": "req-unit-u02", "runId": "R001", "caseId": "U02", "attemptId": "att-u02-1",
+  "status": "Passed", "summary": "Python unittest test_u02 passed", "durationMs": 42
 }
 ```
-
-### 7. `update_result` (unit cases only)
-
-Report external unit test progress (`Running`, then terminal `Passed`, `Failed`, `Blocked`, or `Cancelled`). Cannot overwrite Playwright browser results. Set `createNewAttempt: true` to open a retry attempt for a closed unit case.
 
 ```json
 {
-  "requestId": "req-unit-u02-pass",
-  "runId": "R001",
-  "caseId": "U02",
-  "attemptId": "att-u02-1",
-  "status": "Passed",
-  "summary": "Python unittest test_u02 passed",
-  "durationMs": 42
+  "requestId": "req-ev-u02", "runId": "R001", "caseId": "U02", "attemptId": "att-u02-1",
+  "kind": "log", "fileName": "u02-unittest.txt", "contentType": "text/plain",
+  "contentText": "test_u02 ... ok\nOK\n"
 }
 ```
 
-### 8. `add_evidence`
+### `update_coverage`
 
-Attach size-checked artifacts (`kind`: `log`, `report`, `diagnostics`, `screenshot`, `trace`, `video`) with a safe `fileName` and either `contentText` or `contentBase64`.
+Check `get_run.coveragePreference` first (`skip` runs normally without prompting). Otherwise use existing coverage config first, then standalone tools. Before installing missing tooling, ask whether to install isolated outside the repository, add a project dependency, or skip. Record preference changes with `requestId`, `projectId`, `runId`, and `coveragePreference` (`ask`, `isolated`, `dependency`, or `skip`, also editable in **Settings → Project**).
 
-```json
-{
-  "requestId": "req-ev-u02",
-  "runId": "R001",
-  "caseId": "U02",
-  "attemptId": "att-u02-1",
-  "kind": "log",
-  "fileName": "u02-unittest.txt",
-  "contentType": "text/plain",
-  "contentText": "test_u02_locked_account_rejected_even_with_valid_password ... ok\nRan 1 test in 0.002s\nOK\n"
-}
-```
-
-### 9. `get_run`
-
-Fetch compact redacted run status, progress, cases, and incremental events with `afterSeq` (mutually exclusive with `jobId`).
-
-```json
-{
-  "runId": "R001",
-  "afterSeq": 0
-}
-```
-
-### 10. `get_evidence`
-
-List redacted artifact metadata and safe previews (filtered optionally by `caseId`, `attemptId`, `attempt`, `artifactId`, or `kind`).
-
-```json
-{
-  "runId": "R001",
-  "caseId": "E03",
-  "attempt": 1
-}
-```
-
-### 11. `export_report`
-
-Generate an offline redacted `html` or `zip` snapshot (`scope`: `run`, `case`, `failed`, or `filtered`). MCP exports always exclude sensitive artifacts and never expose local filesystem paths.
-
-```json
-{
-  "runId": "R001",
-  "format": "zip",
-  "scope": "run"
-}
-```
-
-### 12. `update_coverage`
-
-Check `get_run.coveragePreference` first. If set to `skip`, run tests normally without prompting. Otherwise, use configured coverage first, then installed tools. Before installing a missing tool, ask whether to install outside the repository, add a project dependency or skip. At installation only, ask whether to ignore generated files if they will be written in the repository. Record only the coverage choice in CaseSnap.
-
-For preference changes, send `requestId`, `projectId`, `runId` and `coveragePreference` (`ask`, `isolated`, `dependency` or `skip`). In Settings the same preference applies across runs in the project.
-
-The agent executes tests, parses the report and supplies measured counts. Set `revision` when creating the run. Match that revision exactly and use `project`, `changed_files` or `changed_lines` for scope. Include only small sanitized hunks with relative paths. Omit test IDs when the instrumented report cannot attribute hits to individual tests. Use null coverage for unmeasured lines. Measurements do not affect the verdict.
-
-Example payload for a single measured line in a test fixture
+Submit measured counts matching the run's exact `revision` (`measurementScope`: `project`, `changed_files`, or `changed_lines`) with small sanitized diff hunks and relative paths. Use `null` for unmeasured lines, omit `testIds` unless measured per-test attribution is available, and include optional `branches`, `functions`, or relative `reportArtifactRef`. Coverage does not affect verdict.
 
 ```json
 {
   "requestId": "measurement-1", "runId": "R001", "projectId": "auth123",
-  "revision": "abc123", "baseRevision": "abc122",
+  "revision": "rev-buggy-1", "baseRevision": "rev-base",
   "sourceTool": "trace", "measurementScope": "changed_lines",
   "measuredAt": "2026-04-03T00:00:00Z", "lines": { "covered": 1, "total": 1 },
   "files": [{
-    "path": "lockout_policy.py", "lines": { "covered": 1, "total": 1 },
-    "uncoveredLines": [],
-    "diff": [{ "kind": "added", "newLine": 40, "text": "    account.failed_attempts += 1", "covered": true, "testIds": ["U01"] }]
+    "path": "lockout_policy.py", "lines": { "covered": 1, "total": 1 }, "uncoveredLines": [],
+    "diff": [{ "kind": "added", "newLine": 40, "text": "    account.failed_attempts += 1", "covered": true, "testIds": ["U02"] }]
   }]
 }
 ```
-
-Include optional `branches` and `functions` counts when measured, and a relative `reportArtifactRef` if available. Reuse the same request ID only for an identical retry. Verify the result with `get_run`.

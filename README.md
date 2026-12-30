@@ -33,7 +33,7 @@ A local MCP server with a React + Electron desktop app (system tray included) th
 
 1. Download the Windows installer (`casesnap-mcp-desktop-*-win-x64.exe`) from [Releases](https://github.com/Dattrong0512/casesnap-mcp/releases) and run it. SmartScreen may warn about unsigned builds.
 2. Right-click the CaseSnap icon in the system tray, choose **Connect AI client**, pick your client, and confirm setup.
-3. With your app running locally, send this prompt to your AI agent:
+3. Restart the client and start your app locally. Try this prompt with your ticket and URL.
 
 > Use casesnap-mcp to test ticket AUTH-123 on http://localhost:5173, create the test cases, and collect evidence.
 
@@ -43,10 +43,10 @@ Select **AUTH-123** in the CaseSnap desktop app to follow the run in **Pipeline*
 
 - **Two screens.** Track live progress on **Pipeline**, then review screenshots, videos, traces, and logs on **Evidence**.
 - **System tray.** Close the window to keep CaseSnap running in the background. Click the tray icon to reopen it.
-- **Clear agent split.** Your agent runs unit tests (`Agent reported`). CaseSnap MCP executes Playwright browser steps and records real evidence.
-- **Live Reproduce.** Re-run any browser case in a visible window with Pause/Resume/Stop while keeping original results intact.
+- **Test execution.** Your agent runs unit tests (`Agent reported`). CaseSnap MCP executes Playwright browser steps and records real evidence.
+- **Live Reproduce.** Watch a failed browser case run again in Chromium. Pause, resume or stop without changing the original verdict.
 - **Saved login profiles.** Save URL-scoped accounts and post-login notes for your agent.
-- **Coverage diff.** Inspect line-level diffs and hover any line to see which tests hit it.
+- **Coverage diff.** Hover a line to see which tests covered it when the report includes per-test data.
 - **Offline exports.** Export a run, failed cases, or a selection as an HTML report or ZIP bundle.
 
 ## Architecture
@@ -63,9 +63,9 @@ Select **AUTH-123** in the CaseSnap desktop app to follow the run in **Pipeline*
 
 - **Loopback only.** Listens only on `127.0.0.1` with `Host`, `Origin`, and `Sec-Fetch-Site` checks.
 - **Separated auth.** `stdio` uses a private Bearer token. The desktop app pairs with the local host on startup.
-- **No source indexing.** Stores only runs, evidence, and sanitized DOM context in local SQLite.
-- **Protected secrets.** Saved passwords use Windows DPAPI; logs and default exports redact secrets.
+- **Local storage.** SQLite stores runs and sanitized DOM context. Evidence files stay on disk.
+- **Protected secrets.** Windows DPAPI protects saved passwords. Review screenshots and recordings before sharing.
 
 ## More
 
-[Setup](docs/setup.md) · [MCP Flow](docs/mcp-flow.md)
+[Setup](docs/setup.md) · [MCP Flow](docs/mcp-flow.md) · [Development](docs/development.md)
