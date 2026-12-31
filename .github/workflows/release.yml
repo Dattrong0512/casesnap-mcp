@@ -71,15 +71,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
-      - name: Configure NuGet.org for Windows runtime packs
-        shell: pwsh
-        run: |
-          $nugetConfig = Join-Path $env:APPDATA "NuGet\NuGet.Config"
-          New-Item -ItemType Directory -Force -Path (Split-Path $nugetConfig) | Out-Null
-          $sources = dotnet nuget list source --configfile $nugetConfig | Out-String
-          if ($sources -notmatch "https://api\.nuget\.org/v3/index\.json") {
-            dotnet nuget add source https://api.nuget.org/v3/index.json --name nuget.org-ci --configfile $nugetConfig --store-password-in-clear-text
-          }
       - name: Build React frontend
         run: cd frontend && npm ci && npm run build
       - name: Install desktop dependencies

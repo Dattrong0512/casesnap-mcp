@@ -66,18 +66,18 @@ internal static class PackagingTestHelpers
         };
         psi.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         psi.Environment["DOTNET_NOLOGO"] = "1";
-        var nugetCache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
-        if (Directory.Exists(nugetCache))
-        {
-            psi.Environment["CASESNAP_NUGET_SOURCE"] = nugetCache;
-            psi.Environment["NUGET_PACKAGES"] = nugetCache;
-        }
         if (environment is not null)
         {
             foreach (var kv in environment)
             {
-                if (kv.Value is null) psi.Environment.Remove(kv.Key);
-                else psi.Environment[kv.Key] = kv.Value;
+                if (kv.Value is null)
+                {
+                    psi.Environment.Remove(kv.Key);
+                }
+                else
+                {
+                    psi.Environment[kv.Key] = kv.Value;
+                }
             }
         }
         foreach (var arg in arguments)
