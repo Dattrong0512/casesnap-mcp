@@ -23,6 +23,15 @@ public sealed class BrowserRunnerTests
     private static readonly byte[] WebmMagic = [0x1A, 0x45, 0xDF, 0xA3];
 
     [Fact]
+    public void IsLocalhostDevelopmentUrlOnlyAllowsHttpsLocalhostTest()
+    {
+        Assert.True(BrowserSafety.IsLocalhostDevelopmentUrl("https://localhost:44333/announcement"));
+        Assert.False(BrowserSafety.IsLocalhostDevelopmentUrl("https://127.0.0.1:44333/announcement"));
+        Assert.False(BrowserSafety.IsLocalhostDevelopmentUrl("http://localhost:44333/announcement"));
+        Assert.False(BrowserSafety.IsLocalhostDevelopmentUrl("https://example.test/announcement"));
+    }
+
+    [Fact]
     public void Validate_RejectsUnsafeInvalidAndUnregisteredPlans()
     {
         var pages = new List<PageDefinition>
@@ -614,6 +623,37 @@ public sealed class BrowserRunnerTests
         Assert.Null(test.LoginAccountName);
         Assert.Null(test.LoginUrl);
         Assert.DoesNotContain(blocked.Artifacts, a => a.Kind == "trace");
+    }
+
+    [Fact]
+    public async Task AccountSecret_ExplicitAccountRefsUseOneScopedAccount()
+    {
+        if (!OperatingSystem.IsWindows()) { return; }
+        await using var fixture = await DynamicAuthFixture.StartAsync();
+        await using var app = new CaseSnapApiFactory();
+        using var client = app.CreateClient();
+        var page = MakePage("login", $"{fixture.BaseUrl}/login", "guest");
+        var account = new { projectId = "proj", url = page.Url, name = "Alice QA", role = "admin", username = "alice", password = "SuperSecret!Password999" };
+        (await client.PostAsJsonAsync("/api/projects", new { projectId = "proj", urls = new[] { page.Url } })).EnsureSuccessStatusCode();
+        var first = await client.PostAsJsonAsync("/api/profiles", account);
+        var firstId = (await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("activeId").GetString();
+        var second = await client.PostAsJsonAsync("/api/profiles", account with { username = "bob", name = "Bob", role = "guest" });
+        var secondId = (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("activeId").GetString();
+        var test = MakeCase("E04", steps: [
+            new BrowserStep("fill", Locator:"label:Username", SecretRef:$"account.{firstId}.username"),
+            new BrowserStep("fill", Locator:"testid:password", SecretRef:$"account.{firstId}.password"),
+            new BrowserStep("press", Locator:"testid:password", Value:"Enter")],
+            assertions: [new BrowserStep("url", Value:"/dashboard")]);
+        var attempt = MakeAttempt(test);
+        var runner = app.Services.GetRequiredService<BrowserRunner>();
+        await runner.RunAsync(MakeRun(fixture.BaseUrl), test, attempt, [page], CancellationToken.None);
+        Assert.Equal(AttemptStatuses.Passed, attempt.Status);
+        Assert.Equal("Alice QA", test.LoginAccountName);
+        test.Steps[1] = new BrowserStep("fill", Locator:"testid:password", SecretRef:$"account.{secondId}.password");
+        var mismatch = MakeAttempt(test);
+        await runner.RunAsync(MakeRun(fixture.BaseUrl), test, mismatch, [page], CancellationToken.None);
+        Assert.Equal(AttemptStatuses.Blocked, mismatch.Status);
+        Assert.Null(test.LoginAccountName);
     }
 
     private static PageDefinition MakePage(

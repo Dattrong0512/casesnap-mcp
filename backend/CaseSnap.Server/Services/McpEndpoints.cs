@@ -347,7 +347,7 @@ public static partial class McpEndpoints
             {
                 "register_pages" => await CallRegisterPagesAsync(args, contextService, dataRoot),
                 "sync_pages" => await CallSyncPagesAsync(args, contextService, dataRoot),
-                "search_context" => await CallSearchContextAsync(args, contextService, dataRoot),
+                "search_context" => await CallSearchContextAsync(args, contextService, store),
                 "create_run" => await CallCreateRunAsync(args, store, baseUrl, dataRoot),
                 "register_tests" => await CallRegisterTestsAsync(args, store, dataRoot),
                 "run_browser_test" => await CallRunBrowserTestAsync(args, store, browserQueue, dataRoot),
@@ -457,18 +457,35 @@ public static partial class McpEndpoints
         };
     }
 
-    private static async Task<object> CallSearchContextAsync(JsonElement args, ContextService contextService, string dataRoot)
+    private static async Task<object> CallSearchContextAsync(JsonElement args, ContextService contextService, JsonDataStore store)
     {
-        var projectId = RequireString(args, "projectId");
-        var query = RequireString(args, "query");
+        var dataRoot = store.DataRoot;
+        var id = OptionalString(args, "projectId");
+        var profile = await store.ReadAsync(s => id == null ? ProjectDirectory.Selected(s) :
+            s.Projects.GetValueOrDefault(PathSafety.ValidateSafeId(id, "projectId")));
+        if (profile == null)
+        {
+            return new { credentialsMissing = true, message = "Tell the user to create or select the project in CaseSnap before login." };
+        }
+        var project = ProjectDirectory.Describe(profile, dataRoot);
+        var url = OptionalString(args, "url");
+        var query = OptionalString(args, "query");
         var role = OptionalString(args, "role");
+        var login = LoginProfiles.Describe(dataRoot, project, url == null ? project.ActiveUrl : ProjectDirectory.ValidateUrl(url), role);
+        if (query == null)
+        {
+            return new { project.ProjectId, project.Urls, project.ActiveUrl, login };
+        }
         var topK = OptionalInt(args, "topK") ?? 5;
         topK = Math.Clamp(topK, 1, 20);
 
-        var res = await contextService.SearchAsync(new SearchContextRequest(projectId, query, role, topK));
+        var res = await contextService.SearchAsync(new SearchContextRequest(project.ProjectId, query, role, topK));
         return new
         {
             res.ProjectId,
+            project.Urls,
+            project.ActiveUrl,
+            login,
             query = SanitizeText(res.Query, dataRoot, 300),
             res.SearchMode,
             res.ContextVersion,
@@ -526,10 +543,12 @@ public static partial class McpEndpoints
         };
 
         var res = await PipelineService.Create(req, store, baseUrl);
+        var project = await store.ReadAsync(s => ProjectDirectory.Describe(s.Projects[res.ProjectId], dataRoot));
         return new
         {
             res.RunId,
             res.ProjectId,
+            login = LoginProfiles.Describe(dataRoot, project, res.Environment),
             res.TicketId,
             title = SanitizeText(res.Title, dataRoot, 300),
             res.Environment,
@@ -692,7 +711,7 @@ public static partial class McpEndpoints
         var login = run.Cases.Where(c => c.LoginAccountName != null && c.LoginUrl != null)
             .MaxBy(c => c.UpdatedAt);
         if (login == null) return null;
-        var profile = LoginProfiles.Resolve(dataRoot, run.ProjectId, login.LoginUrl!);
+        var profile = LoginProfiles.Resolve(dataRoot, run.ProjectId, login.LoginUrl!, login.LoginAccountId);
         if (profile == null || profile.Name != login.LoginAccountName) return null;
         string? Clean(string? text)
         {
@@ -747,7 +766,11 @@ public static partial class McpEndpoints
             throw new DomainValidationException("afterSeq must be >= 0.");
         }
 
-        var view = await store.ReadAsync(s => PipelineService.Pipeline(s, runId!, afterSeq));
+        var (view, project) = await store.ReadAsync(s =>
+        {
+            var run = PipelineService.Pipeline(s, runId!, afterSeq);
+            return (run, s.Projects.GetValueOrDefault(run.ProjectId));
+        });
         var missingInfo = new List<string>();
         if (view.Progress.UncoveredAcIds.Count > 0)
         {
@@ -780,6 +803,7 @@ public static partial class McpEndpoints
             view.Progress,
             view.CoveragePreference,
             view.Coverage,
+            login = project == null ? null : LoginProfiles.Describe(dataRoot, ProjectDirectory.Describe(project, dataRoot), view.TargetUrl ?? view.Environment),
             agentHandoff = AgentHandoff(view, dataRoot),
             steps = view.Steps.Select(s => new
             {
@@ -1089,7 +1113,7 @@ public static partial class McpEndpoints
         z.ContentUrl
     };
 
-    private static string? SanitizeText(string? text, string dataRoot, int maxLen)
+    internal static string? SanitizeText(string? text, string dataRoot, int maxLen)
     {
         if (string.IsNullOrEmpty(text))
         {

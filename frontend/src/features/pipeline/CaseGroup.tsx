@@ -53,22 +53,15 @@ export function CaseGroup({
         <Chevron size={13} /><BrowserOrUnit size={14} />
         <strong>{type === 'browser' ? 'Playwright Tests' : 'Unit Tests'}</strong>
         <span>{cases.length} {cases.length === 1 ? 'test' : 'tests'}</span>
-        {order.map((key) => {
-          const count = cases.filter(c => phase(c.status) === key).length;
-          return count > 0 && <span key={key} className={`result-${key}`}>{count} {key}</span>;
-        })}
-        <span className="case-time mono">{formatDuration(elapsed)}</span>
+        {evidence && <span className="case-time">{cases.filter(c => ['failed','blocked'].includes(phase(c.status))).length} issues</span>}
+        {!evidence && <span className="case-time mono">{formatDuration(elapsed)}</span>}
       </button>
 
       {expanded && cases.map((c) => {
         const id = c.caseId;
         const state = phase(c.status);
         const selected = selectedCaseId === id;
-        const last = c.attempts?.at(-1);
-        const reason = (state === 'failed' || state === 'blocked') &&
-          (c.error || last?.summary || last?.actual || last?.failedStep);
         const media = evidence ? artifactsOf(c, runId) : [];
-        const shot = media.find(a => a.kind?.toLowerCase() === 'screenshot' && a.contentUrl && !a.isSensitive);
         const kinds = [...new Set(media.map(a => a.kind?.toLowerCase()).filter(Boolean))];
         const title = c.title || c.name;
         return (
@@ -78,7 +71,6 @@ export function CaseGroup({
                 onChange={(e) => onToggleCheck(id, e.target.checked)} />
             )}
             <button type="button" className="case-open" aria-current={selected} onClick={() => onSelectCase(id, false)}>
-              {shot && <img className="case-thumb" loading="lazy" alt="" src={shot.contentUrl} />}
               <StatusIcon status={state} />
               <span className="case-id mono" title={id}>{id}</span>
               <span className="case-copy">
@@ -86,15 +78,13 @@ export function CaseGroup({
                   <span title={title}>{title}</span>
                   {!evidence && !!c.acIds?.length && <small className="mono" title={c.acIds.join(', ')}>{c.acIds.join(' · ')}</small>}
                 </span>
-                {reason && <span className="case-reason" title={reason}>{reason}</span>}
               </span>
               {kinds.map((kind) => {
                 const Icon = kind === 'screenshot' ? Image : kind === 'video' ? Video :
                   kind === 'trace' ? ChartNoAxesCombined : FileText;
                 return <span className="case-media" key={kind} title={kind}><Icon size={14} role="img" aria-label={kind} /></span>;
               })}
-              <span className="case-time mono">{formatDuration(duration(c))}</span>
-              {evidence && <ChevronRight className="case-more" size={13} />}
+              <span className="case-time mono">{formatDuration(duration(c)) || '—'}</span>
             </button>
             {!evidence && !selectedCaseId && type === 'browser' && state === 'failed' && (
               <button type="button" className="live-btn case-reproduce" data-testid="reproduce" onClick={() => onSelectCase(id, true)}>

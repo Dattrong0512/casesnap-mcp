@@ -6,6 +6,7 @@ namespace CaseSnap.Server.Services;
 
 public sealed record LoginAccount(string Name, string? Role, string Username, string Password, string Note)
 {
+    public string Id { get; init; } = "";
     public override string ToString() => "LoginAccount [private]";
 }
 
@@ -21,6 +22,7 @@ public static class LoginProfiles
 
     public static void MapLoginProfiles(this WebApplication app)
     {
+        ProjectDirectory.Map(app);
         const string path = "/api/profiles";
         app.MapGet(path, (HttpContext ctx, string projectId, string url, JsonDataStore store) =>
             Handle(ctx, store, new Input(projectId, url), "list"));
@@ -89,7 +91,15 @@ public static class LoginProfiles
             }
         });
 
-    private static string Normalize(string url) => new Uri(url.Trim()).GetLeftPart(UriPartial.Path).TrimEnd('/');
+    internal static string Normalize(string url) => new Uri(url.Trim()).GetLeftPart(UriPartial.Path).TrimEnd('/');
+
+    internal static string[] SavedUrls(string root, string project)
+    {
+        lock (Gate)
+        {
+            return Load(FilePath(root, project)).Select(p => p.Url).Distinct().ToArray();
+        }
+    }
 
     private static string FilePath(string root, string project) =>
         Path.Combine(root, "login-profiles", PathSafety.ComputeSha256Hex(project.ToUpperInvariant()) + ".json");
@@ -111,24 +121,68 @@ public static class LoginProfiles
         return provider.CreateProtector("CaseSnap.login.v1", project.ToUpperInvariant(), url, id);
     }
 
-    public static LoginAccount? Resolve(string dataDirectory, string projectId, string url)
+    internal static string? Scope(string target, IEnumerable<string> urls) =>
+        urls.Where(u => target == u || target.StartsWith(u + "/", StringComparison.Ordinal)).MaxBy(u => u.Length);
+
+    internal static object Describe(string root, ProjectDirectory.Entry entry, string? url, string? role = null)
+    {
+        var scope = url == null ? null : Scope(Normalize(url), entry.Urls);
+        Profile[] rows;
+        lock (Gate)
+        {
+            rows = Load(FilePath(root, entry.ProjectId)).Where(p => p.Url == scope &&
+                (role == null || role.Equals(p.Role, StringComparison.OrdinalIgnoreCase))).ToArray();
+        }
+        var accounts = rows.Select(row =>
+        {
+            var account = unlock(root, entry.ProjectId, row);
+            var ready = !string.IsNullOrEmpty(account?.Password);
+            string? clean(string? value)
+            {
+                if (value == null) { return null; }
+                value = value.Replace(row.Username, "[redacted]", StringComparison.Ordinal);
+                if (ready) { value = value.Replace(account!.Password, "[redacted]", StringComparison.Ordinal); }
+                return McpEndpoints.SanitizeText(value, root, 128);
+            }
+            return new
+            {
+                name = clean(row.Name), role = clean(row.Role), selected = row.Active, ready,
+                usernameRef = ready ? $"account.{row.Id}.username" : null,
+                passwordRef = ready ? $"account.{row.Id}.password" : null
+            };
+        }).ToArray();
+        var missing = !accounts.Any(a => a.ready);
+        return new
+        {
+            url = scope, accounts, credentialsMissing = missing,
+            message = missing
+                ? "Tell the user this project, URL or role has no usable credentials. Ask them to add an account in CaseSnap before login. Never ask for passwords in chat."
+                : "Use the matching role's usernameRef and passwordRef as fill secretRef values. If ambiguous, confirm the account with the user."
+        };
+    }
+
+    public static LoginAccount? Resolve(string dataDirectory, string projectId, string url, string? accountId = null, IEnumerable<string>? urls = null)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") ||
             uri.UserInfo.Length != 0 || string.IsNullOrWhiteSpace(projectId)) return null;
         var target = Normalize(url);
         lock (Gate)
         {
-            var row = Load(FilePath(dataDirectory, projectId))
-                .Where(p => p.Active && (target == p.Url || target.StartsWith(p.Url + "/", StringComparison.Ordinal)))
-                .MaxBy(p => p.Url.Length);
-            if (row == null) return null;
-            try
-            {
-                var password = row.Secret == null ? "" :
-                    Protector(dataDirectory, projectId, row.Url, row.Id).Unprotect(row.Secret);
-                return new LoginAccount(row.Name, row.Role, row.Username, password, row.Note);
-            }
-            catch (CryptographicException) { return null; }
+            var rows = Load(FilePath(dataDirectory, projectId));
+            var scope = Scope(target, rows.Select(p => p.Url).Concat(urls ?? []));
+            var row = rows.Find(p => p.Url == scope && (accountId == null ? p.Active : p.Id == accountId));
+            return row == null ? null : unlock(dataDirectory, projectId, row);
         }
+    }
+
+    private static LoginAccount? unlock(string root, string project, Profile row)
+    {
+        try
+        {
+            if (row.Secret != null && !OperatingSystem.IsWindows()) { return null; }
+            var password = row.Secret == null ? "" : Protector(root, project, row.Url, row.Id).Unprotect(row.Secret);
+            return new LoginAccount(row.Name, row.Role, row.Username, password, row.Note) { Id = row.Id };
+        }
+        catch (CryptographicException) { return null; }
     }
 }

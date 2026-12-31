@@ -241,6 +241,8 @@ export function CoveragePanel({ run, onClose }: CoveragePanelProps) {
             const hunks = splitHunks(file.diff);
             const hasTotal = typeof file.lines?.total === 'number' && file.lines.total > 0;
             const uncovered = hasTotal ? file.lines.total - file.lines.covered : 0;
+            const diffLines = new Set((file.diff || []).map((line) => line.newLine).filter((line): line is number => typeof line === 'number'));
+            const uncoveredOutsideDiff = (file.uncoveredLines || []).filter((line) => !diffLines.has(line));
 
             return (
               <section className="cov-file" key={file.path} data-testid="cov-file">
@@ -275,6 +277,13 @@ export function CoveragePanel({ run, onClose }: CoveragePanelProps) {
                 </button>
                 {!isCollapsed && (
                   <div className="cov-diff-scroll">
+                    {uncoveredOutsideDiff.length > 0 && (
+                      <div className="cov-uncovered-list" data-testid="cov-uncovered-list">
+                        <AlertCircle size={12} strokeWidth={2} aria-hidden="true" />
+                        <span>Uncovered lines outside the displayed hunk</span>
+                        <span className="mono">{uncoveredOutsideDiff.map((line) => `L${line}`).join(', ')}</span>
+                      </div>
+                    )}
                     {hunks.length === 0 ? (
                       <div className="live-empty-inline">No changed lines in diff.</div>
                     ) : (

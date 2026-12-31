@@ -181,11 +181,10 @@ public static class EvidenceService
             var c = r.Cases.FirstOrDefault(z => z.CaseId.Equals(cid, StringComparison.OrdinalIgnoreCase))
                 ?? throw new DomainValidationException("Case not found.", 404);
 
-            // Agents may only attach unit evidence; browser evidence is exclusively captured by casesnap-mcp's browser runner.
-            if (!c.Type.Equals("unit", StringComparison.OrdinalIgnoreCase))
+            var isBrowserCase = c.Type.Equals("browser", StringComparison.OrdinalIgnoreCase);
+            if (!isBrowserCase && !c.Type.Equals("unit", StringComparison.OrdinalIgnoreCase))
             {
-                throw new DomainValidationException(
-                    "Browser case evidence can only be captured by the casesnap-mcp browser runner.", 403);
+                throw new DomainValidationException("Evidence can only be attached to unit or browser cases.", 403);
             }
 
             var a = c.Attempts.FirstOrDefault(z => z.AttemptId.Equals(aid, StringComparison.OrdinalIgnoreCase))
@@ -208,7 +207,7 @@ public static class EvidenceService
             var rel = await s.WriteArtifactFileAtomicAsync(
                 r.ProjectId,
                 r.RunId,
-                "unit",
+                isBrowserCase ? "browser-supplemental" : "unit",
                 c.CaseId,
                 a.AttemptNumber,
                 artId,

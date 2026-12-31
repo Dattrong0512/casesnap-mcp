@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { Download, Search } from 'lucide-react';
-import { api, artifactsOf } from '../../lib/api';
-import { statusKey } from '../../lib/format';
-import type { DeleteEvidenceResponse, EvidenceFilter, RunSummary } from '../../lib/types';
-import { CaseGroup } from '../pipeline/CaseGroup';
-import { filterCasesByQuery, groupCases } from '../pipeline/PipelineView';
+import { api } from '../../lib/api';
+import type { DeleteEvidenceResponse, EvidenceFilter, RunSummary, TestCaseRecord } from '../../lib/types';
+import { CaseGroup, order, phase } from '../pipeline/CaseGroup';
+import type { groupCases } from '../pipeline/PipelineView';
 import { DeleteEvidenceDialog, ExportDialog } from './EvidenceDialogs';
 
 export interface EvidenceViewProps {
   run: RunSummary;
+  groups: ReturnType<typeof groupCases>;
+  mediaList: TestCaseRecord[];
+  issuesList: TestCaseRecord[];
+  onSelectionChange: (selection: Set<string>) => void;
   filter: EvidenceFilter;
   query: string;
   expandedGroups: Record<'browser' | 'unit', boolean>;
@@ -25,6 +28,10 @@ export interface EvidenceViewProps {
 
 export function EvidenceView({
   run,
+  groups,
+  mediaList,
+  issuesList,
+  onSelectionChange,
   filter,
   query,
   expandedGroups,
@@ -42,15 +49,11 @@ export function EvidenceView({
   const [deletePreview, setDeletePreview] = useState<DeleteEvidenceResponse | null>(null);
 
   const all = run.cases || [];
-  const issuesList = all.filter((c) => {
-    const s = statusKey(c.status);
-    return s === 'failed' || s === 'blocked';
-  });
-  const mediaList = all.filter((c) => artifactsOf(c, run.id).length > 0);
+  const counts = order.map(key => ({ key, count: all.filter(c => phase(c.status) === key).length })).filter(c => c.count);
+  const visible = groups.flatMap(g => expandedGroups[g.type] ? g.cases.map(c => c.caseId) : []);
+  const checked = visible.filter(id => checkedIds.has(id)).length;
   // The host can only delete evidence for the whole run.
   const allMediaSelected = mediaList.length > 0 && mediaList.every(c => checkedIds.has(c.caseId));
-  const baseList = filter === 'issues' ? issuesList : filter === 'media' ? mediaList : all;
-  const groups = groupCases(filterCasesByQuery(baseList, query));
 
   async function requestDeletePreview() {
     try {
@@ -75,6 +78,18 @@ export function EvidenceView({
         </div>
       )}
 
+      <div className="evidence-head">
+        <h2>Evidence</h2>
+        <button type="button" className="live-btn" data-testid="btn-export-open" onClick={() => setExportOpen(true)}>
+          <Download size={14} /> {checkedIds.size ? `Export (${checkedIds.size})` : 'Export report'}
+        </button>
+      </div>
+      <div className="run-summary">
+        {counts.map(({ key, count }) => <span key={key}><i className={`result-${key}`} /><b>{count}</b> {key}</span>)}
+      </div>
+      <div className="run-progress" aria-hidden="true">
+        {counts.map(({ key, count }) => <span key={key} className={`result-${key}`} style={{ flexGrow: count }} />)}
+      </div>
       <div className="result-toolbar">
         <div className="result-filters" role="group" aria-label="Filter evidence">
           <button
@@ -91,7 +106,7 @@ export function EvidenceView({
             aria-pressed={filter === 'media'}
             onClick={() => onFilterChange('media')}
           >
-            With media <span className="mono">{mediaList.length}</span>
+            Media <span className="mono">{mediaList.length}</span>
           </button>
           <button
             type="button"
@@ -107,9 +122,24 @@ export function EvidenceView({
           <label className="result-search">
             <Search size={13} />
             <input id="case-search" className="live-search" type="search" value={query}
-              placeholder="Filter evidence…" aria-label="Filter evidence" onChange={(e) => onQueryChange(e.target.value)} />
+              placeholder="Search evidence…" aria-label="Filter evidence" onChange={(e) => onQueryChange(e.target.value)} />
           </label>
-          {allMediaSelected && (
+        </div>
+      </div>
+      <div className="evidence-selection">
+        <label>
+          <input type="checkbox" aria-label="Select visible tests" disabled={!visible.length}
+            ref={el => { if (el) el.indeterminate = checked > 0 && checked < visible.length; }}
+            checked={!!visible.length && checked === visible.length}
+            onChange={e => {
+              const next = new Set(checkedIds);
+              for (const id of visible) e.target.checked ? next.add(id) : next.delete(id);
+              onSelectionChange(next);
+            }} />
+          {checkedIds.size ? `${checkedIds.size} selected` : 'Select all'}
+        </label>
+        {!!checkedIds.size && <button type="button" onClick={() => onSelectionChange(new Set())}>Clear</button>}
+        {allMediaSelected && (
             <button
               type="button"
               className="live-btn live-btn-danger"
@@ -118,16 +148,7 @@ export function EvidenceView({
             >
               Delete all evidence
             </button>
-          )}
-          <button
-            type="button"
-            className="live-btn"
-            data-testid="btn-export-open"
-            onClick={() => setExportOpen(true)}
-          >
-            <Download size={14} /> {checkedIds.size ? `Export selected (${checkedIds.size})` : 'Export report'}
-          </button>
-        </div>
+        )}
       </div>
 
       <div className="live-groups">
@@ -151,6 +172,7 @@ export function EvidenceView({
           ))
         )}
       </div>
+      <p className="evidence-foot">Showing {visible.length} of {all.length} tests</p>
 
       {exportOpen && (
         <ExportDialog

@@ -209,7 +209,7 @@ internal static class McpCatalog
                 ["secretRef"] = new Dictionary<string, object>
                 {
                     ["type"] = "string",
-                    ["description"] = "Named local secret reference for action='fill'; never pass raw passwords."
+                    ["description"] = "For fill, use usernameRef/passwordRef from search_context or a named local secret. Never pass raw passwords."
                 },
                 ["count"] = new Dictionary<string, object>
                 {
@@ -294,14 +294,14 @@ internal static class McpCatalog
 
             Tool(
                 "search_context",
-                "Search registered pages, synced DOM components, and historical test cases for an AC or query.",
+                "Call with {} first for the selected project, URLs and login accounts. Pass url and role to scope credentials. Tell the user about missing credentials before login. With query, search pages, DOM and historical cases.",
                 new Dictionary<string, object>
                 {
                     ["type"] = "object",
-                    ["required"] = new[] { "projectId", "query" },
                     ["properties"] = new Dictionary<string, object>
                     {
-                        ["projectId"] = new Dictionary<string, object> { ["type"] = "string", ["description"] = $"Project identifier. {safeIdDesc}" },
+                        ["projectId"] = new Dictionary<string, object> { ["type"] = "string", ["description"] = $"Defaults to the selected desktop project. {safeIdDesc}" },
+                        ["url"] = new Dictionary<string, object> { ["type"] = "string", ["description"] = "Target URL for account lookup. Defaults to the selected project URL." },
                         ["query"] = new Dictionary<string, object> { ["type"] = "string", ["description"] = "Acceptance criterion text or natural-language search query." },
                         ["role"] = new Dictionary<string, object> { ["type"] = "string", ["description"] = "Optional role filter (e.g. guest, admin)." },
                         ["topK"] = new Dictionary<string, object> { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 20, ["default"] = 5, ["description"] = "Maximum matches per category (1-20)." }
@@ -449,7 +449,7 @@ internal static class McpCatalog
                 linkUi: true),
 
             Tool("update_coverage",
-                "Save project coverage preference or submit measured coverage for the exact run revision. Use measured test IDs only. Send small, sanitized changed hunks with relative paths. Never estimate coverage. Omit measurement fields for preference-only changes.",
+                "Save project coverage preference or submit measured coverage for the exact run revision. For changed_lines, compare git diff $(git merge-base main HEAD)..HEAD and send every executable changed row with measured test IDs only. Send small, sanitized hunks with relative paths. Never estimate coverage. Omit measurement fields for preference-only changes.",
                 CoverageSchema(), linkUi: true),
             Tool(
                 "get_run",

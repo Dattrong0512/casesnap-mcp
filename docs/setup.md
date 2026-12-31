@@ -6,7 +6,9 @@
 
 ## Accounts and evidence
 
-Click **Choose account** beside the project URL. Save an account name, username and password. The role and post-login note are optional. Windows protects passwords with DPAPI. Keep secrets out of notes.
+Use **New project** or **Project URLs** in the sidebar. Add one URL per environment or portal. Open **Choose account** beside the URL and save an account name, username and password. Add more accounts for other roles. Notes are shared with the agent after login. Keep secrets out of notes.
+
+The agent can call `search_context {}` to find the selected project and accounts. Windows protects passwords with DPAPI. Missing credentials are reported to the agent so you can add them in CaseSnap.
 
 Use **Reproduce** to watch a failed browser case in Chromium. Its recording appears under the same case. The original verdict stays intact.
 

@@ -20,6 +20,9 @@ public sealed class ProjectProfile
     public required string ProjectId { get; set; }
     public string Environment { get; set; } = string.Empty;
     public List<string> AllowedOrigins { get; set; } = [];
+    public List<string>? Urls { get; set; }
+    public string? ActiveUrl { get; set; }
+    public bool IsSelected { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
@@ -124,6 +127,7 @@ public sealed class RunCase
     public List<TestAttempt> DiagnosticReplays { get; set; } = [];
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? LoginAccountName { get; set; }
+    public string? LoginAccountId { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? LoginUrl { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

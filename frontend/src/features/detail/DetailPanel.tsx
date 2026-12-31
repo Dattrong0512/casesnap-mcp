@@ -3,9 +3,11 @@ import {
   AlertCircle,
   Check,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
-  ExternalLink,
+
   Film,
   History,
   Image as ImageIcon,
@@ -19,6 +21,7 @@ import {
 import { api, artifactContentUrl, artifactsOf } from '../../lib/api';
 import { formatDuration, statusKey } from '../../lib/format';
 import type { ArtifactRecord, ReplayState, RunSummary, TestCaseRecord } from '../../lib/types';
+import { phase, StatusIcon } from '../pipeline/CaseGroup';
 import './DetailPanel.css';
 
 const ACTIVE_REPLAY = new Set(['queued', 'running', 'paused', 'stopping']);
@@ -64,13 +67,20 @@ export interface DetailPanelProps {
   run: RunSummary;
   testCase: TestCaseRecord;
   autoReproduce: boolean;
+  previous?: () => void;
+  next?: () => void;
   onClose: () => void;
   onRefresh: () => void;
 }
 
-export function DetailPanel({ run, testCase, autoReproduce, onClose, onRefresh }: DetailPanelProps) {
+export function DetailPanel({ run, testCase, autoReproduce, previous, next, onClose, onRefresh }: DetailPanelProps) {
   const last = testCase.attempts?.at(-1);
-  const artifacts = artifactsOf(testCase, run.id).filter((a) => Boolean(a.contentUrl));
+  const [section, setSection] = useState('Overview');
+  const [replay, setReplay] = useState<ReplayState | null>(null);
+  const [replayId, setReplayId] = useState('');
+  const recording = replay?.history?.find(item => item.id === replayId);
+  const original = artifactsOf(testCase, run.id).filter(a => a.contentUrl);
+  const artifacts = recording ? resolveArtifacts(recording.artifacts, run.id) : original;
   const shotArtifact = findArtifact(artifacts, 'screenshot');
   const videoArtifact = findArtifact(artifacts, 'video');
   const traceArtifact = findArtifact(artifacts, 'trace');
@@ -82,7 +92,11 @@ export function DetailPanel({ run, testCase, autoReproduce, onClose, onRefresh }
   const isBrowser = statusKey(testCase.type) === 'browser';
   const canReplay =
     isBrowser && ['failed', 'blocked', 'passed', 'cancelled', 'flaky'].includes(statusKey(testCase.status));
-  const rawFailure = testCase.error || last?.summary || last?.failedStep || '';
+  const rawFailure = testCase.error || last?.summary || last?.failedStep || last?.actual || '';
+  const failedNavigation = /ERR_(?:CERT|BLOCKED|CONNECTION|NAME)|chrome-error:|unsafe navigation/i.test(rawFailure);
+  const expected = last?.expected || testCase.expected;
+  const actual = last?.actual;
+  const caseStatus = statusKey(testCase.status);
   const shortFailure = rawFailure ? compactReason(rawFailure) : '';
   const steps = [...(testCase.steps || []), ...(testCase.assertions || [])];
   const details = [
@@ -91,6 +105,7 @@ export function DetailPanel({ run, testCase, autoReproduce, onClose, onRefresh }
     testCase.error,
     last?.summary,
     last?.failedStep,
+    last?.reproduction,
     ...(last?.diagnostics || []),
   ]
     .filter(Boolean)
@@ -100,10 +115,9 @@ export function DetailPanel({ run, testCase, autoReproduce, onClose, onRefresh }
   const [lightbox, setLightbox] = useState<{ src: string; title: string } | null>(null);
   const [zoom, setZoom] = useState<'fit' | '100' | '150' | '200'>('fit');
   const [videoErrorSrc, setVideoErrorSrc] = useState('');
-  const [expandedReplayVideos, setExpandedReplayVideos] = useState<Set<string>>(new Set());
-  const [copiedError, setCopiedError] = useState(false);
+  const [imageErrorSrc, setImageErrorSrc] = useState('');
+  const [copyLabel, setCopyLabel] = useState('');
 
-  const [replay, setReplay] = useState<ReplayState | null>(null);
   const [replayError, setReplayError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -111,19 +125,6 @@ export function DetailPanel({ run, testCase, autoReproduce, onClose, onRefresh }
   const timerRef = useRef<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const reqSeqRef = useRef(0);
-
-  // Reset per-case state only when switching run or case (never on refresh/image updates).
-  useEffect(() => {
-    setMediaMode(image ? 'image' : 'video');
-    setLightbox(null);
-    setVideoErrorSrc('');
-    setExpandedReplayVideos(new Set());
-    setCopiedError(false);
-    setReplay(null);
-    setReplayError('');
-    wasActiveRef.current = false;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run.id, testCase.caseId]);
 
   // If current media tab disappears on refresh, fall back to the available one.
   useEffect(() => {
@@ -187,6 +188,7 @@ export function DetailPanel({ run, testCase, autoReproduce, onClose, onRefresh }
     setReplay(data);
     const active = ACTIVE_REPLAY.has(statusKey(data.status));
     if (wasActiveRef.current && !active) {
+      setSection('History');
       onRefresh();
     }
     wasActiveRef.current = active;
@@ -211,12 +213,11 @@ export function DetailPanel({ run, testCase, autoReproduce, onClose, onRefresh }
   const stopping = replayStatusKey === 'stopping';
 
   const caseTitle = testCase.title || testCase.name || testCase.caseId;
-  const metaLine = [run.ticket, run.url, formatDuration(last?.durationMs ?? testCase.durationMs)]
+  const metaLine = [run.ticket, isBrowser ? run.url : testCase.acIds?.join(', '), formatDuration(last?.durationMs ?? testCase.durationMs)]
     .filter(Boolean)
     .join(' · ');
 
-  // Exclude trace from overflow when it's already linked in the media bar, unless there are other artifacts.
-  const overflowArtifacts = artifacts.filter((a) => !(trace && a.contentUrl === trace));
+  const overflowArtifacts = original.filter(a => a.kind?.toLowerCase() !== 'trace');
   const replayHistory = replay?.history || [];
 
   function openLightbox(src: string, title: string) {
@@ -224,13 +225,24 @@ export function DetailPanel({ run, testCase, autoReproduce, onClose, onRefresh }
     setLightbox({ src, title });
   }
 
-  function toggleReplayVideo(key: string) {
-    setExpandedReplayVideos((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const tabs = ['Overview', ...(isBrowser || original.length ? ['Media'] : []), isBrowser ? 'History' : 'Test output'];
+  function viewMedia(id = '') {
+    setReplayId(id);
+    setMediaMode('image');
+    setImageErrorSrc('');
+    setVideoErrorSrc('');
+    setSection('Media');
+  }
+
+  async function copyResult() {
+    try {
+      await navigator.clipboard.writeText([testCase.caseId, caseTitle, testCase.status, expected && 'Expected: ' + expected,
+        actual && 'Actual: ' + actual, details].filter(Boolean).join('\n'));
+      setCopyLabel('Copied');
+    } catch {
+      setCopyLabel('Clipboard unavailable');
+    }
+    window.setTimeout(() => setCopyLabel(''), 1800);
   }
 
   return (
@@ -245,6 +257,10 @@ export function DetailPanel({ run, testCase, autoReproduce, onClose, onRefresh }
             <span data-testid="detail-case-status">
               <StatusBadge status={testCase.status} />
             </span>
+          </div>
+          <div className="cs-d-nav">
+            <button type="button" className="live-btn live-btn-sm" aria-label="Previous test" disabled={!previous} onClick={previous}><ChevronUp size={15} /></button>
+            <button type="button" className="live-btn live-btn-sm" aria-label="Next test" disabled={!next} onClick={next}><ChevronDown size={15} /></button>
           </div>
           <button
             type="button"
@@ -268,14 +284,6 @@ export function DetailPanel({ run, testCase, autoReproduce, onClose, onRefresh }
       </header>
 
       <div className="cs-d-body">
-        {shortFailure && (
-          <div className="cs-d-reason" data-tone={toneOf(testCase.status)} title={rawFailure}>
-            <AlertCircle size={14} strokeWidth={1.75} aria-hidden="true" />
-            <span className="cs-d-reason-text">{shortFailure}</span>
-          </div>
-        )}
-
-        {(canReplay || rawFailure || overflowArtifacts.length > 0) && (
           <div className="cs-d-actions">
             {canReplay && (
               <button
@@ -290,24 +298,10 @@ export function DetailPanel({ run, testCase, autoReproduce, onClose, onRefresh }
                 <span>Reproduce</span>
               </button>
             )}
-            {rawFailure && (
-              <button
-                type="button"
-                className="live-btn"
-                onClick={() => {
-                  navigator.clipboard?.writeText(rawFailure);
-                  setCopiedError(true);
-                  window.setTimeout(() => setCopiedError(false), 1800);
-                }}
-              >
-                {copiedError ? (
-                  <Check size={13} strokeWidth={2} aria-hidden="true" />
-                ) : (
-                  <Copy size={13} strokeWidth={1.75} aria-hidden="true" />
-                )}
-                <span>{copiedError ? 'Copied' : 'Copy error'}</span>
-              </button>
-            )}
+            <button type="button" className="live-btn" onClick={copyResult}>
+              {copyLabel === 'Copied' ? <Check size={13} /> : <Copy size={13} />}
+              {copyLabel || (caseStatus === 'failed' || caseStatus === 'blocked' ? 'Copy error' : 'Copy result')}
+            </button>
             {overflowArtifacts.length > 0 && (
               <details className="cs-d-overflow-wrap">
                 <summary className="icon-btn" aria-label="Download evidence" title="Download evidence">
@@ -330,7 +324,6 @@ export function DetailPanel({ run, testCase, autoReproduce, onClose, onRefresh }
               </details>
             )}
           </div>
-        )}
 
         {replayError && (
           <div className="cs-d-error" role="alert">
@@ -389,223 +382,131 @@ export function DetailPanel({ run, testCase, autoReproduce, onClose, onRefresh }
           </section>
         )}
 
-        {(image || video || trace) && (
-          <section className="cs-d-media" aria-label="Recorded evidence">
-            <div className="cs-d-media-bar">
-              {image && video ? (
-                <div className="live-seg">
-                  <button
-                    type="button"
-                    className="live-seg-btn"
-                    data-media="image"
-                    aria-pressed={mediaMode === 'image'}
-                    onClick={() => setMediaMode('image')}
-                  >
-                    Screenshot
-                  </button>
-                  <button
-                    type="button"
-                    className="live-seg-btn"
-                    data-media="video"
-                    aria-pressed={mediaMode === 'video'}
-                    onClick={() => setMediaMode('video')}
-                  >
-                    Video
-                  </button>
-                </div>
-              ) : (
-                <span className="cs-d-media-label">
-                  {image ? (
-                    <>
-                      <ImageIcon size={13} strokeWidth={1.75} aria-hidden="true" />
-                      <span>Screenshot</span>
-                    </>
-                  ) : video ? (
-                    <>
-                      <Film size={13} strokeWidth={1.75} aria-hidden="true" />
-                      <span>Video</span>
-                    </>
-                  ) : (
-                    <span>Trace</span>
-                  )}
-                </span>
-              )}
-              {trace && (
-                <a
-                  className="live-btn live-btn-sm"
-                  download={traceArtifact?.fileName || 'trace.zip'}
-                  href={trace}
-                  title={traceArtifact?.fileName || 'Download trace'}
-                >
-                  <span>Trace</span>
-                  <ExternalLink size={11} strokeWidth={1.75} aria-hidden="true" />
-                </a>
-              )}
-            </div>
+        <nav role="tablist" className="cs-d-tabs" aria-label="Test details">
+          {tabs.map(tab => (
+            <button key={tab} type="button" role="tab" aria-selected={section === tab}
+              onClick={() => { setReplayId(''); setMediaMode('image'); setSection(tab); }}>
+              {tab}
+              {tab === 'Media' && <span>{original.length}</span>}
+              {tab === 'History' && <span>{replayHistory.length}</span>}
+            </button>
+          ))}
+        </nav>
 
-            {mediaMode === 'video' && video ? (
-              videoErrorSrc === video ? (
-                <div className="cs-d-video-fallback">
-                  <span>Recorded video cannot be decoded inline.</span>
-                  <a className="live-btn live-btn-sm" href={video} download={videoArtifact?.fileName || 'video.webm'}>
-                    <Download size={12} strokeWidth={1.75} aria-hidden="true" />
-                    <span>Download</span>
-                  </a>
-                </div>
-              ) : (
-                <div className="cs-d-video-wrap">
-                  <video
-                    key={video}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    src={video}
-                    onError={() => setVideoErrorSrc(video)}
-                  />
-                </div>
-              )
-            ) : image ? (
-              <button
-                type="button"
-                className="cs-d-shot-btn"
-                data-testid="detail-shot-open"
-                aria-label="Zoom screenshot"
-                onClick={() => openLightbox(image, `${testCase.caseId} screenshot`)}
-              >
-                <img alt="Case screenshot" src={image} />
-                <span className="cs-d-shot-zoom" aria-hidden="true">
-                  <ZoomIn size={12} strokeWidth={1.75} />
-                  <span>Zoom</span>
-                </span>
-              </button>
-            ) : null}
-          </section>
-        )}
+        {section === 'Overview' && <>
+          <div className="cs-d-reason" data-tone={toneOf(testCase.status)}>
+            <StatusIcon status={phase(testCase.status)} />
+            <span className="cs-d-reason-text">{shortFailure || testCase.status || 'Pending'}</span>
+          </div>
+          {(expected || actual) && <>
+            <h3>Expected vs. actual</h3>
+            <table className="cs-d-table">
+              <thead><tr><th>Expected</th><th>Actual</th></tr></thead>
+              <tbody><tr>
+                <td>{expected || 'Not specified'}</td>
+                <td className={'result-' + phase(testCase.status)}>{actual || 'Not recorded'}</td>
+              </tr></tbody>
+            </table>
+          </>}
+          {(steps.length > 0 || last?.reproduction) && <>
+            <h3>Test steps</h3>
+            {steps.length > 0 ? (
+              <ol className="cs-d-steps">
+                {steps.map((s, i) => <li key={i}>
+                  {[s.title || s.action, s.target || s.locator || s.pageId || (s.action === 'open' ? s.value : '')].filter(Boolean).join(' ')}
+                </li>)}
+              </ol>
+            ) : <pre className="cs-d-pre">{last?.reproduction?.split(' -> ').join('\n')}</pre>}
+          </>}
+          <details className="cs-d-details">
+            <summary data-testid="technical"><ChevronRight size={13} className="cs-d-chev" />Technical details</summary>
+            <pre className="cs-d-pre">{details || 'No technical details recorded.'}</pre>
+          </details>
+        </>}
 
-        {replayHistory.length > 0 && (
+        {section === 'Test output' && <pre className="cs-d-pre">{[details, expected, actual].filter(Boolean).join('\n')}</pre>}
+
+        {section === 'History' && (
           <section className="cs-d-replays" aria-label="Diagnostic history">
             <div className="cs-d-replays-head">
-              <span className="cs-d-replays-title">
-                <History size={13} strokeWidth={1.75} aria-hidden="true" />
-                <span>Diagnostic history</span>
-              </span>
+              <span className="cs-d-replays-title"><History size={14} /> Diagnostic history</span>
               <span className="cs-d-muted">Original verdict preserved</span>
             </div>
             <ul className="cs-d-replay-list">
-              {replayHistory.map((h, i) => {
-                const key = h.id || `replay-${i}`;
-                const hArtifacts = resolveArtifacts(h.artifacts, run.id);
-                const hShot = findArtifact(hArtifacts, 'screenshot');
-                const hVideo = findArtifact(hArtifacts, 'video');
-                const hTrace = findArtifact(hArtifacts, 'trace');
-                const videoOpen = expandedReplayVideos.has(key);
-
+              {replayHistory.map((item, i) => {
+                const label = 'Replay #' + (replayHistory.length - i);
                 return (
-                  <li key={key} className="cs-d-replay-item">
+                  <li key={item.id || i} className="cs-d-replay-item">
                     <div className="cs-d-replay-row">
-                      <span className="cs-d-replay-label">Replay #{replayHistory.length - i}</span>
-                      <StatusBadge status={h.status} />
-                      {h.durationMs ? <span className="cs-d-muted mono">{formatDuration(h.durationMs)}</span> : null}
-                      {(hShot || hVideo || hTrace) && (
-                        <div className="cs-d-replay-media-btns">
-                          {hShot?.contentUrl && (
-                            <button
-                              type="button"
-                              className="live-btn live-btn-sm"
-                              onClick={() => openLightbox(hShot.contentUrl!, `${testCase.caseId} replay screenshot`)}
-                            >
-                              <ImageIcon size={11} strokeWidth={1.75} aria-hidden="true" />
-                              <span>Shot</span>
-                            </button>
-                          )}
-                          {hVideo?.contentUrl && (
-                            <button
-                              type="button"
-                              className="live-btn live-btn-sm"
-                              aria-expanded={videoOpen}
-                              onClick={() => toggleReplayVideo(key)}
-                            >
-                              <Film size={11} strokeWidth={1.75} aria-hidden="true" />
-                              <span>{videoOpen ? 'Hide' : 'Video'}</span>
-                            </button>
-                          )}
-                          {hTrace?.contentUrl && (
-                            <a
-                              className="live-btn live-btn-sm"
-                              href={hTrace.contentUrl}
-                              download={hTrace.fileName || 'replay-trace.zip'}
-                            >
-                              <Download size={11} strokeWidth={1.75} aria-hidden="true" />
-                              <span>Trace</span>
-                            </a>
-                          )}
-                        </div>
+                      <strong>{label}</strong>
+                      <StatusBadge status={item.status} />
+                      <span className="cs-d-muted mono">{formatDuration(item.durationMs)}</span>
+                      {item.id && !!resolveArtifacts(item.artifacts, run.id).length && (
+                        <button type="button" className="live-btn live-btn-sm" aria-label={label + ' media'}
+                          onClick={() => viewMedia(item.id)}><ImageIcon size={13} /> Media</button>
                       )}
                     </div>
-                    {h.summary && <div className="cs-d-replay-note">{h.summary}</div>}
-                    {videoOpen && hVideo?.contentUrl && (
-                      <div className="cs-d-replay-video">
-                        <video key={hVideo.contentUrl} controls playsInline preload="metadata" src={hVideo.contentUrl} />
-                      </div>
-                    )}
+                    {item.summary && <div className="cs-d-replay-note">{item.summary}</div>}
                   </li>
                 );
               })}
+              <li className="cs-d-replay-item cs-d-replay-row">
+                <strong>Original run</strong><StatusBadge status={testCase.status} />
+                <button type="button" className="live-btn live-btn-sm" onClick={() => setSection('Overview')}>View result</button>
+              </li>
             </ul>
           </section>
         )}
 
-        {(testCase.expected || last?.expected || last?.actual || last?.summary) && (
-          <div className="cs-d-diff">
-            {(testCase.expected || last?.expected) && (
-              <div className="cs-d-diff-row">
-                <div className="cs-d-diff-label">Expected</div>
-                <div className="cs-d-diff-val">{testCase.expected || last?.expected}</div>
-              </div>
-            )}
-            {(last?.actual || last?.summary) && (
-              <div className="cs-d-diff-row">
-                <div className="cs-d-diff-label">Actual</div>
-                <div className="cs-d-diff-val">{last?.actual || last?.summary}</div>
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="cs-d-sections">
-          {(steps.length > 0 || last?.reproduction) && (
-            <details className="cs-d-details">
-              <summary>
-                <ChevronRight size={13} strokeWidth={1.75} className="cs-d-chev" aria-hidden="true" />
-                <span>Test steps</span>
-              </summary>
-              <div className="cs-d-details-body">
-                {steps.length > 0 ? (
-                  <ol>
-                    {steps.map((s, idx) => (
-                      <li key={idx}>
-                        {[s.title || s.action, s.target || s.locator || s.pageId || s.value]
-                          .filter(Boolean)
-                          .join(' ')}
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <pre className="cs-d-pre">{last?.reproduction?.split(' -> ').join('\n')}</pre>
-                )}
-              </div>
-            </details>
-          )}
-          <details className="cs-d-details">
-            <summary data-testid="technical">
-              <ChevronRight size={13} strokeWidth={1.75} className="cs-d-chev" aria-hidden="true" />
-              <span>Technical details</span>
-            </summary>
-            <div className="cs-d-details-body">
-              <pre className="cs-d-pre">{details || 'No technical details recorded.'}</pre>
+        {(section === 'Media' || (section === 'Overview' && isBrowser && image)) && (
+          <section className="cs-d-media" aria-label="Recorded evidence">
+            {recording && <div className="cs-d-replay-row">
+              <strong>Replay #{replayHistory.length - replayHistory.indexOf(recording)}</strong>
+              <StatusBadge status={recording.status} />
+              <button className="live-btn live-btn-sm" onClick={() => viewMedia()}>Original run</button>
+            </div>}
+            {!recording && failedNavigation && <p className="cs-d-muted">Navigation failed before the page loaded. The capture may be blank. Check the URL and certificate, then choose Reproduce.</p>}
+            {!image && !video && !trace && <p className="cs-d-muted">No capture available for this test.</p>}
+            <div className="cs-d-media-bar">
+              {(image || video) && <div className="live-seg">
+                {image && <button type="button" className="live-seg-btn" data-media="image"
+                  aria-pressed={mediaMode === 'image'} onClick={() => setMediaMode('image')}>
+                  <ImageIcon size={13} /> Screenshot
+                </button>}
+                {video && <button type="button" className="live-seg-btn" data-media="video"
+                  aria-pressed={mediaMode === 'video'} onClick={() => setMediaMode('video')}>
+                  <Film size={13} /> Video
+                </button>}
+              </div>}
+              {trace && <a className="live-btn live-btn-sm" href={trace} download={traceArtifact?.fileName || 'trace.zip'}>
+                <Download size={13} /> Trace
+              </a>}
             </div>
-          </details>
-        </div>
+            {mediaMode === 'video' && video ? (
+              videoErrorSrc === video ? (
+                <div className="cs-d-video-fallback">
+                  Recorded video cannot be decoded inline.
+                  <a className="live-btn live-btn-sm" href={video} download={videoArtifact?.fileName || 'video.webm'}>Download video</a>
+                </div>
+              ) : (
+                <div className="cs-d-video-wrap">
+                  <video key={video} controls playsInline preload="metadata" src={video} onError={() => setVideoErrorSrc(video)} />
+                </div>
+              )
+            ) : image && (imageErrorSrc === image ? (
+              <div className="cs-d-video-fallback">
+                Screenshot unavailable.
+                <a className="live-btn live-btn-sm" href={image} download={shotArtifact?.fileName || 'screenshot.png'}>Download image</a>
+              </div>
+            ) : (
+              <button type="button" className="cs-d-shot-btn" data-testid="detail-shot-open" aria-label="Zoom screenshot"
+                onClick={() => openLightbox(image, testCase.caseId + ' screenshot')}>
+                <img key={image} alt="Case screenshot" src={image} onError={() => setImageErrorSrc(image)} />
+                <span className="cs-d-shot-zoom"><ZoomIn size={12} />Zoom</span>
+              </button>
+            ))}
+          </section>
+        )}
       </div>
 
       {lightbox && (

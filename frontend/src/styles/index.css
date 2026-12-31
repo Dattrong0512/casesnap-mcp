@@ -7,24 +7,24 @@
 :root,
 html[data-theme="light"] {
   color-scheme: light;
-  --bg: #fdfdfc;
-  --sidebar: #f6f6f3;
+  --bg: #fff;
+  --sidebar: #f8f9fb;
   --panel: #ffffff;
   --fg: #242a30;
   --muted: #606873;
-  --line: #e2e3de;
-  --hover: #efefeb;
-  --selected: #e7e8e4;
+  --line: #e4e7eb;
+  --hover: #f0f2f5;
+  --selected: #e9edf3;
   --accent: #18181b;
-  --red: #b91c1c;
-  --green: #157044;
-  --blue: #1d4ed8;
-  --amber: #9a4206;
+  --red: #c43742;
+  --green: #16805a;
+  --blue: #3866a8;
+  --amber: #a56a12;
 
   --cov-add-bg: rgba(22, 163, 74, 0.1);
   --cov-add-sign: #15803d;
   --cov-del-bg: rgba(220, 38, 38, 0.09);
-  --cov-del-sign: #b91c1c;
+  --cov-del-sign: #c43742;
   --cov-hunk-bg: color-mix(in srgb, var(--blue) 6%, var(--sidebar));
   --cov-hit-bar: #16a34a;
   --cov-miss-bar: #d97706;
@@ -128,7 +128,10 @@ a { color: inherit; text-decoration: none; }
 html[data-theme="dark"] .brand-edition { color: #74d4e8; }
 
 .sidebar-section { padding: 10px 10px 4px; flex-shrink: 0; }
-.select-wrap { position: relative; }
+.project-row { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.project-row .live-input { min-width: 0; }
+.project-row .icon-btn { flex-shrink: 0; }
+.select-wrap { position: relative; flex: 1; min-width: 0; }
 .project-select {
   width: 100%; height: 35px; padding: 0 26px 0 10px;
   appearance: none;
@@ -351,7 +354,14 @@ dialog.settings-dialog { width: min(41em, calc(100vw - 24px)); border-radius: 12
 .live-toast a { text-decoration: underline; font-weight: 600; }
 
 /* Responsive */
-@media (max-width: 1080px) {
+.workspace-body:has(.live-evidence) { --detail-w: 53%; }
+.live-crumb-title { min-width: 0; }
+@media (min-width: 781px) and (max-width: 1200px) {
+  .app-shell { --sidebar-w: 196px; --detail-w: 48%; }
+  .main-scroll { padding-inline: 14px; }
+  .project-row .icon-btn { width: 22px; }
+}
+@media (max-width: 880px) {
   .detail-panel, body.cov-diff-open .detail-panel {
     position: absolute; top: 0; right: 0; bottom: 0; z-index: 40;
     width: min(720px, 100%); min-width: 0; max-width: 100%;

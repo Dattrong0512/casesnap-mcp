@@ -288,13 +288,13 @@ public sealed class EvidenceServiceTests : IDisposable
     {
         await SeedRunAsync("R001");
 
-        // 1. Reject attaching evidence to a browser case via agent entrypoint
-        var browserCaseEx = await Assert.ThrowsAsync<DomainValidationException>(() =>
-            EvidenceService.Evidence(
-                "R001", "E01", "att-e01-1",
-                new AddEvidenceRequest("req-b1", "log", "fake.log", "text/plain", ContentText: "forged"),
-                _store, _options));
-        Assert.True(browserCaseEx.StatusCode is 400 or 403);
+        // 1. Browser cases accept supplemental text diagnostics, but the runner owns media.
+        var browserSupplement = await EvidenceService.Evidence(
+            "R001", "E01", "att-e01-1",
+            new AddEvidenceRequest("req-b1", "log", "supplement.log", "text/plain", ContentText: "redirect observed"),
+            _store, _options);
+        Assert.Equal("log", browserSupplement.Kind);
+        Assert.Contains("supplement", browserSupplement.FileName, StringComparison.OrdinalIgnoreCase);
 
         // 2. Reject browser-only kinds (screenshot, trace, video) on a unit case
         foreach (var forbiddenKind in new[] { "screenshot", "trace", "video" })

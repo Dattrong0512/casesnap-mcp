@@ -118,7 +118,7 @@ public static partial class EvidenceRedactor
         if (ForbiddenBrowserKinds.Contains(kind))
         {
             throw new DomainValidationException(
-                $"Unit agents cannot attach browser artifact kind '{requestedKind}'.", 403);
+                $"Browser screenshots, traces and videos are captured by the casesnap-mcp browser runner. Add a log or diagnostics note instead.", 403);
         }
 
         if (!AllowedUnitKinds.Contains(kind))

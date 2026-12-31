@@ -123,6 +123,17 @@ export interface RunSummary {
   cases?: TestCaseRecord[];
 }
 
+export interface Project {
+  projectId: string;
+  urls: string[];
+  activeUrl: string | null;
+}
+
+export interface ProjectList {
+  activeProjectId: string | null;
+  projects: Project[];
+}
+
 export interface LoginProfile {
   id: string;
   url: string;

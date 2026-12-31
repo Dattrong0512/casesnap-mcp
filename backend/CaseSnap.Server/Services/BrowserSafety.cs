@@ -45,6 +45,13 @@ public static partial class BrowserSafety
     public static string NormalizeRole(string? role) =>
         string.IsNullOrWhiteSpace(role) ? "default" : role.Trim();
 
+    public static bool IsLocalhostDevelopmentUrl(string? rawUrl)
+    {
+        return Uri.TryCreate(rawUrl?.Trim(), UriKind.Absolute, out var uri) &&
+            uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
+            uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static PageDefinition? FindPage(IReadOnlyList<PageDefinition> pages, string pageId, string role)
     {
         var normalizedRole = NormalizeRole(role);

@@ -526,7 +526,22 @@ async function main() {
     const origStatusText = ((await page.getByTestId("detail-case-status").textContent()) || "").trim();
     assert(/failed/i.test(origStatusText), `Expected E03 status Failed, got: ${origStatusText}`);
 
+    await shot("evidence-overview.png");
+    await page.getByRole("tab", { name: /Media/ }).click();
     const detailShotImg = page.getByTestId("detail-shot-open").locator("img");
+    const checkPlayer = async (url) => {
+      await page.getByRole("button", { name: "Video", exact: true }).click();
+      await page.waitForFunction(expected => {
+        const video = document.querySelector(".cs-d-video-wrap video");
+        return video?.getAttribute("src") === expected && video.readyState >= 1 && video.videoWidth > 0;
+      }, url, { timeout: 10000 });
+      await page.locator(".cs-d-video-wrap video").evaluate(async video => {
+        video.muted = true;
+        await video.play();
+      });
+      await page.waitForFunction(() => document.querySelector(".cs-d-video-wrap video")?.currentTime > 0);
+      await page.getByRole("button", { name: "Screenshot", exact: true }).click();
+    };
     await detailShotImg.waitFor({ state: "visible", timeout: 10_000 });
     const origShotSrc = await detailShotImg.getAttribute("src");
     assert(origShotSrc, "Original E03 screenshot src missing.");
@@ -547,6 +562,8 @@ async function main() {
     );
 
     const replayBefore = await fetchJsonInPage(page, "/api/runs/R001/cases/E03/reproduce");
+    assert(origVideoArt, "Original E03 video missing.");
+    await checkPlayer(artifactUrlOf("R001", origVideoArt));
     const priorReplayIds = new Set((replayBefore.history || []).map((h) => h.id));
 
     await shot("evidence-e03.png");
@@ -591,6 +608,10 @@ async function main() {
     const diagVideoUrl = artifactUrlOf("R001", diagVideo);
     await decodeImageInPage(page, diagShotUrl, "Diagnostic E03 screenshot");
     await decodeVideoInPage(page, diagVideoUrl, "Diagnostic E03 video");
+    await page.getByRole("button", { name: /Replay #\d+ media/ }).first().click();
+    assert(await detailShotImg.getAttribute("src") === diagShotUrl, "Replay viewer loaded a different screenshot.");
+    await checkPlayer(diagVideoUrl);
+    await page.getByRole("button", { name: "Original run" }).click();
 
     // 7. Verify original E03 result and original media remain completely intact.
     const pipelineAfter = await fetchJsonInPage(page, "/api/runs/R001/pipeline");

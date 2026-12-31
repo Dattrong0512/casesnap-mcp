@@ -5,7 +5,7 @@
   "description": "Playwright real-browser tests and live smoke for CaseSnap v1 UI",
   "type": "module",
   "scripts": {
-    "test": "playwright test live-contract.spec.mjs",
+    "test": "playwright test live-contract.spec.mjs workspace.spec.mjs",
     "smoke": "playwright test live-smoke.spec.mjs"
   },
   "devDependencies": {

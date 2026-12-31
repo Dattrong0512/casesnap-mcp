@@ -5,6 +5,8 @@ import type {
   DeleteEvidenceResponse,
   ExportReportResponse,
   ProfilesResponse,
+  Project,
+  ProjectList,
   ReplayState,
   RunSummary,
   TestCaseRecord,
@@ -172,6 +174,18 @@ export const api = {
       `/api/runs/${encodeURIComponent(runId)}/evidence?confirm=${confirm ? 'true' : 'false'}`,
       { method: 'DELETE' }
     );
+  },
+
+  getProjects() {
+    return requestJson<ProjectList>('/api/projects');
+  },
+
+  saveProject(project: Project) {
+    return requestJson<ProjectList>('/api/projects', { method: 'POST', body: JSON.stringify(project) });
+  },
+
+  selectProject(projectId: string, url?: string) {
+    return requestJson<ProjectList>('/api/projects/select', { method: 'POST', body: JSON.stringify({ projectId, url }) });
   },
 
   getProfiles(projectId: string, url: string) {

@@ -7,6 +7,8 @@ import './ProfilesDialog.css';
 export interface ProfilesDialogProps {
   projectId: string;
   url: string;
+  urls: string[];
+  onUrlChange: (url: string) => Promise<void>;
   onClose: () => void;
   onAccountChanged: (label: string) => void;
 }
@@ -14,7 +16,7 @@ export interface ProfilesDialogProps {
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function ProfilesDialog({ projectId, url, onClose, onAccountChanged }: ProfilesDialogProps) {
+export function ProfilesDialog({ projectId, url, urls, onUrlChange, onClose, onAccountChanged }: ProfilesDialogProps) {
   const [profiles, setProfiles] = useState<LoginProfile[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [name, setName] = useState('');
@@ -170,7 +172,7 @@ export function ProfilesDialog({ projectId, url, onClose, onAccountChanged }: Pr
         <header className="pf-head">
           <div className="pf-title-wrap">
             <KeyRound size={14} strokeWidth={1.75} className="pf-title-icon" aria-hidden="true" />
-            <h2 id="pf-dialog-title">Login profiles</h2>
+            <h2 id="pf-dialog-title">Login profiles · {projectId}</h2>
           </div>
           <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={onClose}>
             <X size={15} strokeWidth={1.75} />
@@ -181,14 +183,22 @@ export function ProfilesDialog({ projectId, url, onClose, onAccountChanged }: Pr
           <div className="pf-body">
             <label className="pf-field">
               <span className="pf-label">URL</span>
-              <input
-                className="pf-input mono"
+              <select
+                className="pf-select mono"
                 data-testid="profile-url"
-                type="url"
                 value={url}
                 title={url}
-                readOnly
-              />
+                disabled={busy || urls.length < 2}
+                onChange={e => {
+                  setBusy(true);
+                  void onUrlChange(e.target.value).catch(err => {
+                    setError(err instanceof Error ? err.message : 'Could not select URL.');
+                    setBusy(false);
+                  });
+                }}
+              >
+                {urls.map(u => <option key={u} value={u}>{u}</option>)}
+              </select>
             </label>
 
             <div className="pf-account-row">
@@ -204,17 +214,21 @@ export function ProfilesDialog({ projectId, url, onClose, onAccountChanged }: Pr
                 {profiles.length === 0 ? (
                   <option value="">No saved accounts</option>
                 ) : (
-                  profiles.map((p) => (
+                  <>
+                  {!selectedId && <option value="">New account</option>}
+                  {profiles.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.role ? `${p.name} (${p.role})` : p.name}
                     </option>
-                  ))
+                  ))}
+                  </>
                 )}
               </select>
               <button
                 type="button"
                 className="live-btn"
                 data-testid="profile-new"
+                disabled={busy}
                 onClick={() => {
                   applyEditor();
                   nameInputRef.current?.focus();

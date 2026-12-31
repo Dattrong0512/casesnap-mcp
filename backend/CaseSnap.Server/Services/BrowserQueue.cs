@@ -282,6 +282,7 @@ public sealed class BrowserQueue : BackgroundService
 
             liveCase.Status = liveAttempt.Status;
             liveCase.LoginAccountName = caseCopy.LoginAccountName;
+            liveCase.LoginAccountId = caseCopy.LoginAccountId;
             liveCase.LoginUrl = caseCopy.LoginUrl;
             liveCase.UpdatedAt = DateTimeOffset.UtcNow;
 

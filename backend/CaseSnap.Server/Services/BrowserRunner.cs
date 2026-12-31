@@ -79,6 +79,7 @@ public sealed class BrowserRunner(JsonDataStore store) : IAsyncDisposable
         RoleSession? activeSession = null;
         IBrowser? visibleBrowser = null;
         test.LoginAccountName = null;
+        test.LoginAccountId = null;
         test.LoginUrl = null;
 
         attempt.Source = "casesnap-mcp";
@@ -202,6 +203,7 @@ public sealed class BrowserRunner(JsonDataStore store) : IAsyncDisposable
                 if (attempt.Status == AttemptStatuses.Passed && activeSession.LoginSubmitted)
                 {
                     test.LoginAccountName = activeSession.LoginAccountName;
+                    test.LoginAccountId = activeSession.LoginAccountId;
                     test.LoginUrl = activeSession.LoginUrl;
                 }
             }
@@ -311,7 +313,7 @@ public sealed class BrowserRunner(JsonDataStore store) : IAsyncDisposable
             }
 
             session = await CreateRoleSessionAsync(
-                browser, normalizedRole, storageStatePath, allowedOrigins, attempt, knownSecrets, ct);
+                browser, normalizedRole, storageStatePath, pageDef, allowedOrigins, attempt, knownSecrets, ct);
             sessions[key] = session;
         }
 
@@ -324,6 +326,7 @@ public sealed class BrowserRunner(JsonDataStore store) : IAsyncDisposable
         IBrowser browser,
         string role,
         string? storageStatePath,
+        PageDefinition pageDef,
         HashSet<string> allowedOrigins,
         TestAttempt attempt,
         HashSet<string> knownSecrets,
@@ -338,7 +341,8 @@ public sealed class BrowserRunner(JsonDataStore store) : IAsyncDisposable
             RecordVideoDir = tempDir,
             RecordVideoSize = new RecordVideoSize { Width = 1280, Height = 720 },
             ServiceWorkers = ServiceWorkerPolicy.Block,
-            StorageStatePath = storageStatePath
+            StorageStatePath = storageStatePath,
+            IgnoreHTTPSErrors = BrowserSafety.IsLocalhostDevelopmentUrl(pageDef.Url)
         };
 
         IBrowserContext context;
@@ -557,7 +561,7 @@ public sealed class BrowserRunner(JsonDataStore store) : IAsyncDisposable
                 string valueToFill;
                 if (step.SecretRef is not null)
                 {
-                    var resolved = step.SecretRef is "account.username" or "account.password"
+                    var resolved = step.SecretRef.StartsWith("account.", StringComparison.Ordinal)
                         ? await ResolveAccountAsync(activeSession, locator, step.SecretRef)
                         : BrowserSafety.ResolveLocalSecret(store.DataRoot, step.SecretRef);
                     if (string.IsNullOrEmpty(resolved))
@@ -630,13 +634,29 @@ public sealed class BrowserRunner(JsonDataStore store) : IAsyncDisposable
         var target = session.Definition;
         var current = new Uri(session.Page.Url);
         if (BrowserSafety.GetCanonicalOrigin(current) != BrowserSafety.GetCanonicalOrigin(new Uri(target.Url)))
+        {
             throw new BrowserBlockedException("The current page is outside the account origin.");
-        var account = LoginProfiles.Resolve(store.DataRoot, target.ProjectId, target.Url);
-        if (account == null || account != LoginProfiles.Resolve(store.DataRoot, target.ProjectId, session.Page.Url))
-            throw new BrowserBlockedException("Select a login account for this URL first.");
-        if (reference == "account.password" &&
+        }
+        var parts = reference.Split('.');
+        if (parts is not ["account", "username" or "password"] &&
+            !(parts is ["account", var id, "username" or "password"] && Guid.TryParseExact(id, "N", out _)))
+        {
+            throw new BrowserBlockedException("Use the account references from search_context.");
+        }
+        var accountId = parts.Length == 3 ? parts[1] : null;
+        var urls = await store.ReadAsync(s => s.Projects.GetValueOrDefault(target.ProjectId)?.Urls);
+        var account = LoginProfiles.Resolve(store.DataRoot, target.ProjectId, target.Url, accountId, urls);
+        if (account == null || account.Password.Length == 0 ||
+            (session.LoginAccountId != null && account.Id != session.LoginAccountId) ||
+            account != LoginProfiles.Resolve(store.DataRoot, target.ProjectId, session.Page.Url, accountId, urls))
+        {
+            throw new BrowserBlockedException("Tell the user to select a valid account for this project and URL. Use matching account references.");
+        }
+        if (parts[^1] == "password" &&
             !await locator.EvaluateAsync<bool>("el => el instanceof HTMLInputElement && el.type === 'password'"))
+        {
             throw new BrowserBlockedException("Account password requires a password field.");
+        }
 
         // Native Playwright traces contain DOM snapshots and raw request bodies.
         if (!session.TracingStopped)
@@ -646,7 +666,8 @@ public sealed class BrowserRunner(JsonDataStore store) : IAsyncDisposable
         }
         session.UsesAccount = true;
         await locator.EvaluateAsync("el => el.style.setProperty('-webkit-text-security','disc','important')");
-        if (reference == "account.username") return account.Username;
+        session.LoginAccountId = account.Id;
+        if (parts[^1] == "username") { return account.Username; }
         session.LoginAccountName = account.Name;
         session.LoginUrl = target.Url;
         return account.Password;
@@ -1279,6 +1300,7 @@ public sealed class BrowserRunner(JsonDataStore store) : IAsyncDisposable
         public string Role { get; } = role;
         public PageDefinition Definition { get; set; } = null!;
         public bool UsesAccount { get; set; }
+        public string? LoginAccountId { get; set; }
         public string? LoginAccountName { get; set; }
         public string? LoginUrl { get; set; }
         public bool LoginSubmitted { get; set; }

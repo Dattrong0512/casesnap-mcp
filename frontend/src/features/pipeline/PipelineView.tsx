@@ -6,7 +6,7 @@ import { CaseGroup, order, phase, StatusIcon } from './CaseGroup';
 
 export function filterCasesByQuery(cases: TestCaseRecord[], query: string): TestCaseRecord[] {
   const q = query.trim().toLowerCase();
-  return !q ? cases : cases.filter(c => [c.caseId, c.title, c.name, c.status, ...c.acIds || []]
+  return !q ? cases : cases.filter(c => [c.caseId, c.title, c.name, c.status, c.error, c.attempts?.at(-1)?.summary, ...c.acIds || []]
     .some(field => field?.toLowerCase().includes(q)));
 }
 
@@ -56,6 +56,9 @@ function StageRail({ steps }: { steps: PipelineStep[] }) {
 
 export interface PipelineViewProps {
   run: RunSummary;
+  groups: ReturnType<typeof groupCases>;
+  filter: string;
+  onFilterChange: (filter: string) => void;
   query: string;
   expandedGroups: Record<'browser' | 'unit', boolean>;
   selectedCaseId: string | null;
@@ -69,18 +72,14 @@ export interface PipelineViewProps {
 }
 
 export function PipelineView({
-  run, query, expandedGroups, selectedCaseId, checkedIds, onQueryChange, onToggleGroup,
+  run, query, groups, filter: active, onFilterChange, expandedGroups, selectedCaseId, checkedIds, onQueryChange, onToggleGroup,
   onSetAllGroups, onSelectCase, onToggleCheck, onOpenCoverage,
 }: PipelineViewProps) {
-  const [filter, setFilter] = useState('all');
   const [folded, setFolded] = useState({ browser: false, unit: false });
   const all = run.cases || [];
   const counts = order.map(key => ({ key, count: all.filter(c => phase(c.status) === key).length }))
     .filter(item => item.count);
-  const active = counts.some(item => item.key === filter) ? filter : 'all';
   const filtered = active !== 'all';
-  const matches = filtered ? all.filter(c => phase(c.status) === active) : all;
-  const groups = groupCases(filterCasesByQuery(matches, query));
   const done = all.filter(c => ['passed', 'failed', 'blocked'].includes(phase(c.status))).length;
   const lines = run.coveragePreference !== 'skip' && run.coverage?.lines;
   const { progress } = run;
@@ -123,7 +122,7 @@ export function PipelineView({
         <div className="result-filters" role="group" aria-label="Case status">
           {[{ key: 'all', count: all.length }, ...counts].map(({ key, count }) => (
             <button key={key} type="button" data-testid={`filter-${key}`} aria-pressed={key === active}
-              onClick={() => { setFilter(key); setFolded({ browser: false, unit: false }); }}>
+              onClick={() => { onFilterChange(key); setFolded({ browser: false, unit: false }); }}>
               {key !== 'all' && key !== 'passed' && <i className={`result-${key}`} />}
               {key[0].toUpperCase() + key.slice(1)} <span className="mono">{count}</span>
             </button>
@@ -134,7 +133,7 @@ export function PipelineView({
           <button type="button" data-testid="collapse-all" onClick={() => setAll(false)}>Collapse all</button>
           <label className="result-search">
             <Search size={13} />
-            <input id="case-search" className="live-search" type="search" value={query} placeholder="Filter cases…"
+            <input id="case-search" className="live-search" type="search" value={query} placeholder="Search tests…"
               aria-label="Filter cases" onChange={(e) => onQueryChange(e.target.value)} />
           </label>
         </div>

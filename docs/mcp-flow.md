@@ -19,6 +19,12 @@ Reference for the 12 tools in `CaseSnap.Server` (`McpCatalog.cs`, `McpEndpoints.
 
 `Completed` means every case reached a terminal state, not that the ticket passed (e.g., `6` passed + `1` failed -> `status: Completed`, `verdict: Failed`).
 
+## Project and account selection
+
+1. Call `search_context {}` to read the desktop project's `projectId`, `urls`, `activeUrl` and `login.accounts`. For another target, call `search_context {"projectId":"qa","url":"https://localhost:44333/admin","role":"admin"}`. An explicit project takes precedence.
+2. If `login.credentialsMissing` is true, tell the user which project, URL or role needs an account in CaseSnap. Never request a password in chat. Confirm ambiguous accounts with the user.
+3. For a matching account, use its `usernameRef` and `passwordRef` as `fill` step `secretRef` values. They only work for that project and URL scope.
+
 ## Structured `BrowserStep` & Saved Logins
 
 Browser cases use structured `steps` and `assertions` objects (`additionalProperties: false`):
@@ -27,7 +33,7 @@ Browser cases use structured `steps` and `assertions` objects (`additionalProper
 - **Interactions (`steps`):** `open`, `fill`, `click`, `select`, `press`.
 - **Assertions (`steps` or `assertions`):** `url`, `text`, `visible`, `hidden`, `count`, `enabled`, `disabled`, `checked`.
 - **Locators:** `testid:<id>`, `label:<text>`, `role:<ariaRole>:<Name>`, `text:<text>`, `css:<selector>`.
-- **Saved logins:** select an account beside the registered URL in CaseSnap, then use `secretRef: "account.username"` and `secretRef: "account.password"` in `fill` steps (passwords are protected with Windows DPAPI). After a passing login assertion, `get_run.agentHandoff` exposes the active account's name, role, and note (never put secrets in notes).
+- For the selected account, `account.username` and `account.password` also work. After a passing login assertion, `get_run.agentHandoff` returns the account's name, role and note. Keep secrets out of notes.
 
 ## 12-Tool Summary
 
@@ -35,12 +41,12 @@ Browser cases use structured `steps` and `assertions` objects (`additionalProper
 |---|---|---|---|
 | 1 | `register_pages` | Register allowed pages and origin for a project (no off-origin crawling). | `projectId`, `environment`, `pages[]`, optional `requestId` |
 | 2 | `sync_pages` | Queue DOM sync for registered pages and return `jobId` immediately. | `projectId`, optional `pageIds[]` |
-| 3 | `search_context` | Search pages, DOM components, and prior cases (hybrid FTS5 + E5, or keyword-only). | `projectId`, `query`, optional `role`, `topK` |
+| 3 | `search_context` | Discover the selected project and accounts. Supply a query to search pages, DOM and prior cases. | Optional `projectId`, `url`, `query`, `role`, `topK` |
 | 4 | `create_run` | Create a run and return `runId` plus local Pipeline/Evidence URLs. | `requestId`, `projectId`, `ticketId`, `title`, `environment`, `revision`, `acceptanceCriteria[]` |
 | 5 | `register_tests` | Validate and lock browser + unit test plan and report uncovered ACs. | `requestId`, `runId`, `cases[]` (`type`: `browser` \| `unit`) |
 | 6 | `run_browser_test` | Queue one, several, or all browser cases for serial Playwright execution. | `requestId`, `runId`, optional `caseId` or `caseIds[]` |
 | 7 | `update_result` | Report unit test progress/outcome (`Running`, `Passed`, `Failed`, `Blocked`, `Cancelled`). Cannot overwrite browser results. | `requestId`, `runId`, `caseId`, `attemptId`, `status`, `summary`, optional `createNewAttempt` |
-| 8 | `add_evidence` | Attach size-checked unit artifact (`kind`: `log`, `report`, `diagnostics`, `note`). Browser artifacts are captured only by CaseSnap. | `requestId`, `runId`, `caseId`, `attemptId`, `kind`, `fileName`, `contentText` \| `contentBase64` |
+| 8 | `add_evidence` | Attach a size-checked text artifact (`kind`: `log`, `report`, `diagnostics`, `note`) to a unit case or as supplemental context on a browser case. Browser screenshots, traces and videos are captured only by CaseSnap. | `requestId`, `runId`, `caseId`, `attemptId`, `kind`, `fileName`, `contentText` \| `contentBase64` |
 | 9 | `get_run` | Poll redacted run status/delta events (`runId` + `afterSeq`) or sync job (`jobId`). | `runId` + optional `afterSeq`, or `jobId` |
 | 10 | `get_evidence` | List redacted artifact metadata and safe previews (`kind` includes `screenshot`, `trace`, `video`). | `runId`, optional `caseId`, `attemptId`, `attempt`, `artifactId`, `kind` |
 | 11 | `export_report` | Generate offline redacted `html` or `zip` snapshot (excludes sensitive artifacts and local paths). | `runId`, `format` (`html` \| `zip`), optional `scope` (`run` \| `case` \| `failed` \| `filtered`), `caseIds[]` |
@@ -130,7 +136,7 @@ Select a saved test account for the login URL before running this example.
 
 Check `get_run.coveragePreference` first (`skip` runs normally without prompting). Otherwise use existing coverage config first, then standalone tools. Before installing missing tooling, ask whether to install isolated outside the repository, add a project dependency, or skip. Record preference changes with `requestId`, `projectId`, `runId`, and `coveragePreference` (`ask`, `isolated`, `dependency`, or `skip`, also editable in **Settings → Project**).
 
-Submit measured counts matching the run's exact `revision` (`measurementScope`: `project`, `changed_files`, or `changed_lines`) with small sanitized diff hunks and relative paths. Use `null` for unmeasured lines, omit `testIds` unless measured per-test attribution is available, and include optional `branches`, `functions`, or relative `reportArtifactRef`. Coverage does not affect verdict.
+Submit measured counts matching the run's exact `revision` (`measurementScope`: `project`, `changed_files`, or `changed_lines`) with small sanitized diff hunks and relative paths. For `changed_lines`, calculate the source rows from `git diff $(git merge-base main HEAD)..HEAD`, then measure every executable changed row. Use `null` for unmeasured lines, omit `testIds` unless measured per-test attribution is available, and include optional `branches`, `functions`, or relative `reportArtifactRef`. Coverage does not affect verdict.
 
 ```json
 {

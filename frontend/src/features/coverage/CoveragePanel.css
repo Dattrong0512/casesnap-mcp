@@ -215,6 +215,22 @@ html[data-theme="dark"] .cov-panel {
   border-top: 1px solid var(--line);
 }
 
+.cov-uncovered-list {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  color: #b45309;
+  background: #fffbeb;
+  font-size: 12px;
+}
+
+.cov-uncovered-list .mono {
+  margin-left: auto;
+  color: #92400e;
+}
+
 .cov-panel .cov-hunk {
   padding: 3px 10px;
   background: var(--cov-hunk-bg);

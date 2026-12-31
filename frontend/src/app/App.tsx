@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Circle, CircleCheck, CircleDashed, CircleX, Copy, GitBranch, Globe, Image as ImageIcon, PanelLeft, Settings, TriangleAlert, User } from 'lucide-react';
+import { ChevronDown, Circle, CircleCheck, CircleDashed, CircleX, Copy, GitBranch, Globe, Image as ImageIcon, PanelLeft, Plus, Settings, SlidersHorizontal, TriangleAlert, User } from 'lucide-react';
 import { api, ApiError, artifactsOf, safeHttpUrl } from '../lib/api';
 import { applyTheme, readThemePref, saveThemePref, statusKey } from '../lib/format';
-import type { CoveragePreference, EvidenceFilter, RunSummary, RunTab, ThemePref } from '../lib/types';
+import type { CoveragePreference, EvidenceFilter, ProjectList, RunSummary, RunTab, ThemePref } from '../lib/types';
 import { CoveragePanel } from '../features/coverage/CoveragePanel';
 import { DetailPanel } from '../features/detail/DetailPanel';
 import { EvidenceView } from '../features/evidence/EvidenceView';
-import { PipelineView } from '../features/pipeline/PipelineView';
+import { filterCasesByQuery, groupCases, PipelineView } from '../features/pipeline/PipelineView';
+import { phase } from '../features/pipeline/CaseGroup';
 import { ProfilesDialog } from '../features/profiles/ProfilesDialog';
+import { ProjectDialog } from '../features/profiles/ProjectDialog';
 import { SettingsDialog } from '../features/settings/SettingsDialog';
 
 declare global {
@@ -56,12 +58,16 @@ interface ToastItem {
 export function App() {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [project, setProject] = useState('');
+  const [catalog, setCatalog] = useState<ProjectList | null>(null);
+  const [projectDialog, setProjectDialog] = useState<'new' | 'edit' | null>(null);
+  const [switching, setSwitching] = useState(false);
   const [run, setRun] = useState<RunSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState('');
 
   const [tab, setTab] = useState<RunTab>('pipeline');
   const [query, setQuery] = useState('');
+  const [caseFilter, setCaseFilter] = useState('all');
   const [evidenceFilter, setEvidenceFilter] = useState<EvidenceFilter>('issues');
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [groupState, setGroupState] = useState<Record<string, Partial<Record<'browser' | 'unit', boolean>>>>({});
@@ -86,7 +92,11 @@ export function App() {
   const runSeqRef = useRef(0);
   const selectedRunId = useRef('');
   const lastEvidenceCase = useRef<string | null>(null);
-  const envUrl = run?.cases ? safeHttpUrl(run.url) : '';
+  const current = catalog?.projects.find(p => p.projectId === project);
+  const envUrl = current ? safeHttpUrl(current.activeUrl || current.urls[0]) : run?.cases ? safeHttpUrl(run.url) : '';
+  const prompt = project
+    ? `Use casesnap-mcp to test ticket AUTH-123 in project ${project}${envUrl ? ' on ' + envUrl : ''}. Create the test cases and collect evidence.`
+    : SAMPLE_PROMPT;
 
   useEffect(() => {
     const onResize = () => setRowCapacity(pipelineCapacity());
@@ -116,9 +126,9 @@ export function App() {
   useEffect(() => {
     if (profilesOpen) return;
     setAccountLabel('Choose account');
-    if (!run?.project || !envUrl) return;
+    if (!project || !envUrl) return;
     let alive = true;
-    api.getProfiles(run.project, envUrl).then((data) => {
+    api.getProfiles(project, envUrl).then((data) => {
       if (!alive) return;
       const active = data.profiles.find((p) => p.id === data.activeId);
       setAccountLabel(active?.name || 'Choose account');
@@ -126,7 +136,7 @@ export function App() {
       if (alive) setAccountLabel('Choose account');
     });
     return () => { alive = false; };
-  }, [run?.project, envUrl, profilesOpen]);
+  }, [project, envUrl, profilesOpen]);
 
   const loadFullRun = useCallback(
     async (runId: string) => {
@@ -145,8 +155,12 @@ export function App() {
     let timer: number;
     const poll = async () => {
       try {
-        const list = await api.listRuns();
+        const [list, projects] = await Promise.all([api.listRuns(), api.getProjects().catch(err => {
+          if (err instanceof ApiError && err.status === 404) return null;
+          throw err;
+        })]);
         if (!alive) return;
+        setCatalog(projects);
         setRuns(list);
         if (run) {
           const current = list.find((r) => r.id === run.id);
@@ -156,20 +170,23 @@ export function App() {
           return;
         }
         setAuthError('');
-        if (!list.length) return;
         const url = new URL(location.href);
         const m = url.pathname.match(/^\/runs\/([^/]+)(?:\/([^/]+))?(?:\/(pipeline|evidence))?/);
         const runIdFromPath = m?.[2];
         const ticketFromPath = m?.[1] ? decodeURIComponent(m[1]) : null;
-        const selected =
-          (runIdFromPath && list.find((r) => r.id === runIdFromPath)) ||
-          (ticketFromPath && list.find((r) => r.ticket === ticketFromPath)) ||
-          list[0];
+        const linked = !project && ((runIdFromPath && list.find((r) => r.id === runIdFromPath && r.ticket === ticketFromPath)) ||
+          (ticketFromPath && list.find((r) => r.ticket === ticketFromPath)));
+        const active = project || projects?.activeProjectId;
+        const selected = linked || (active ? list.find(r => r.project === active) : list[0]);
+        if (!selected) {
+          setProject(active || projects?.projects[0]?.projectId || '');
+          return;
+        }
 
-        setProject(selected.project);
         selectedRunId.current = selected.id;
         await loadFullRun(selected.id);
         if (!alive) return;
+        setProject(selected.project);
 
         const caseParam = url.searchParams.get('case');
         if (m?.[3] === 'evidence' || caseParam) {
@@ -198,7 +215,7 @@ export function App() {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [run, loadFullRun]);
+  }, [run, project, loadFullRun]);
 
   // Auto-open first failure/blocked case once when switching to Evidence view.
   useEffect(() => {
@@ -235,7 +252,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [profilesOpen, settingsOpen, detailCaseId, coverageOpen]);
 
-  const projects = useMemo(() => [...new Set(runs.map((r) => r.project).filter(Boolean))], [runs]);
+  const projects = [...new Set([...(catalog?.projects || []).map(p => p.projectId), ...runs.map(r => r.project).filter(Boolean)])];
   const tickets = useMemo(() => {
     const byTicket = new Map<string, RunSummary>();
     for (const r of runs) {
@@ -281,6 +298,7 @@ export function App() {
     setCoverageOpen(false);
     setCheckedIds(new Set());
     setQuery('');
+    setCaseFilter('all');
     setEvidenceAutoOpened(false);
     lastEvidenceCase.current = null;
     selectedRunId.current = next.id;
@@ -294,10 +312,38 @@ export function App() {
     }
   };
 
-  const handleProjectChange = async (nextProject: string) => {
+  const showProject = (nextProject: string, data: ProjectList | null) => {
+    setCatalog(data);
     setProject(nextProject);
+    setDrawerOpen(false);
+    if (project === nextProject) return;
+    setAccountLabel('Choose account');
     const first = runs.find((r) => r.project === nextProject);
-    if (first) await selectRun(first);
+    if (first) void selectRun(first);
+    else {
+      ++runSeqRef.current;
+      selectedRunId.current = '';
+      setRun(null);
+      setTab('pipeline');
+      setCoverageOpen(false);
+      setQuery('');
+      setCaseFilter('all');
+      setCheckedIds(new Set());
+      setDetailCaseId(null);
+      setEvidenceAutoOpened(false);
+      lastEvidenceCase.current = null;
+    }
+  };
+
+  const handleProjectChange = async (nextProject: string) => {
+    setSwitching(true);
+    try {
+      showProject(nextProject, catalog ? await api.selectProject(nextProject) : null);
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Could not select project.', { isError: true });
+    } finally {
+      setSwitching(false);
+    }
   };
 
   const handleThemeChange = (pref: ThemePref) => {
@@ -314,8 +360,22 @@ export function App() {
   };
 
   const doneCount = cases.filter((c) => DONE_CASE_STATUSES.has(statusKey(c.status))).length;
-  const evCount = run ? cases.filter((c) => artifactsOf(c, run.id).length > 0).length : 0;
-  const selectedCase = detailCaseId ? cases.find((c) => c.caseId === detailCaseId) || null : null;
+  const issues = cases.filter(c => ['failed', 'blocked'].includes(phase(c.status)));
+  const media = cases.filter(c => artifactsOf(c, run!.id).length);
+  const matching = cases.filter(c => phase(c.status) === caseFilter);
+  const activeFilter = matching.length ? caseFilter : 'all';
+  const filtered = tab === 'evidence'
+    ? evidenceFilter === 'issues' ? issues : evidenceFilter === 'media' ? media : cases
+    : activeFilter === 'all' ? cases : matching;
+  const groups = groupCases(filterCasesByQuery(filtered, query));
+  const visibleCases = groups.flatMap(group => group.cases);
+  const selectedCase = detailCaseId ? visibleCases.find(c => c.caseId === detailCaseId) || visibleCases[0] : null;
+  const position = selectedCase ? visibleCases.indexOf(selectedCase) : -1;
+  const chooseCase = (id: string, auto = false) => {
+    setCoverageOpen(false);
+    setAutoReproduce(auto);
+    setDetailCaseId(id);
+  };
 
   return (
     <div className={`app-shell${sidebarCollapsed ? ' is-collapsed' : ''}${drawerOpen ? ' is-drawer-open' : ''}`} id="app-shell">
@@ -330,7 +390,8 @@ export function App() {
           </a>
         </div>
 
-        {projects.length > 0 && <div className="sidebar-section rail-hide">
+        {!loading && !authError && <div className="sidebar-section rail-hide project-row">
+          {projects.length > 0 && <>
           <label className="sr-only" htmlFor="project-select">
             Project
           </label>
@@ -340,6 +401,7 @@ export function App() {
               data-testid="project"
               className="project-select"
               aria-label="Project"
+              disabled={switching}
               value={project}
               onChange={(e) => void handleProjectChange(e.target.value)}
             >
@@ -353,6 +415,11 @@ export function App() {
               <ChevronDown size={15} />
             </span>
           </div>
+          {current && <button type="button" className="icon-btn" aria-label="Project URLs" title="Project URLs"
+            onClick={() => setProjectDialog('edit')}><SlidersHorizontal size={15} /></button>}
+          </>}
+          <button type="button" className={projects.length ? 'icon-btn' : 'live-btn'} aria-label="New project" title="New project"
+            onClick={() => setProjectDialog('new')}><Plus size={16} />{!projects.length && 'New project'}</button>
         </div>}
 
         <nav className="sidebar-runs" id="sidebar-runs" aria-label="Tickets">
@@ -426,7 +493,8 @@ export function App() {
           </div>
         </header>
 
-        {run && <div className="subbar">
+        {(run || project) && <div className="subbar">
+          {run ? (
           <nav className="tab-bar" role="tablist" aria-label="Run views">
             <button
               type="button"
@@ -468,15 +536,16 @@ export function App() {
             >
               <ImageIcon size={16} />
               <span>Evidence</span>
-              {run && <span className="tab-count mono">{evCount}</span>}
+              {run && <span className="tab-count mono">{cases.length}</span>}
             </button>
           </nav>
+          ) : <strong>{project}</strong>}
 
           {envUrl && (
             <div className="env-meta">
               <Globe size={15} aria-hidden="true" />
               <a className="mono live-env-url" data-testid="env-url" href={envUrl} title={envUrl} target="_blank" rel="noopener noreferrer">
-                {new URL(envUrl).host}
+                {new URL(envUrl).host}{new URL(envUrl).pathname.replace(/\/$/, '')}
               </a>
               <button
                 type="button"
@@ -510,13 +579,13 @@ export function App() {
                   {window.caseSnapDesktop?.isDesktop && <p>Connect your agent from the tray menu → Connect AI client.</p>}
                   <p>Send this prompt to your connected AI agent. Replace the ticket ID and URL with yours.</p>
                   <pre className="live-prompt mono" data-testid="sample-prompt">
-                    {SAMPLE_PROMPT}
+                    {prompt}
                   </pre>
                   <button
                     type="button"
                     className="live-btn live-btn-primary"
                     onClick={() => {
-                      navigator.clipboard.writeText(SAMPLE_PROMPT).then(() => setCopiedPrompt(true))
+                      navigator.clipboard.writeText(prompt).then(() => setCopiedPrompt(true))
                         .catch(() => pushToast('Could not copy the prompt. Select the text to copy it.', { isError: true }));
                     }}
                   >
@@ -528,6 +597,9 @@ export function App() {
                 <PipelineView
                   key={run.id}
                   run={run}
+                  groups={groups}
+                  filter={activeFilter}
+                  onFilterChange={setCaseFilter}
                   query={query}
                   expandedGroups={expandedGroups}
                   selectedCaseId={selectedCase?.caseId || null}
@@ -535,11 +607,7 @@ export function App() {
                   onQueryChange={setQuery}
                   onToggleGroup={toggleGroup}
                   onSetAllGroups={setAllGroups}
-                  onSelectCase={(id, auto) => {
-                    setCoverageOpen(false);
-                    setDetailCaseId(id);
-                    setAutoReproduce(auto);
-                  }}
+                  onSelectCase={chooseCase}
                   onToggleCheck={toggleCheck}
                   onOpenCoverage={() => {
                     setDetailCaseId(null);
@@ -550,6 +618,10 @@ export function App() {
                 <EvidenceView
                   key={run.id}
                   run={run}
+                  groups={groups}
+                  issuesList={issues}
+                  mediaList={media}
+                  onSelectionChange={setCheckedIds}
                   filter={evidenceFilter}
                   query={query}
                   expandedGroups={expandedGroups}
@@ -558,11 +630,7 @@ export function App() {
                   onFilterChange={setEvidenceFilter}
                   onQueryChange={setQuery}
                   onToggleGroup={toggleGroup}
-                  onSelectCase={(id, auto) => {
-                    setCoverageOpen(false);
-                    setDetailCaseId(id);
-                    setAutoReproduce(auto);
-                  }}
+                  onSelectCase={chooseCase}
                   onToggleCheck={toggleCheck}
                   onEvidenceDeleted={async () => {
                     setCheckedIds(new Set());
@@ -583,9 +651,12 @@ export function App() {
           {!coverageOpen && selectedCase && run && (
             <aside className="detail-panel" data-testid="detail-panel" aria-label="Case details">
               <DetailPanel
+                key={run.id + ':' + selectedCase.caseId}
                 run={run}
                 testCase={selectedCase}
-                autoReproduce={autoReproduce}
+                previous={position > 0 ? () => chooseCase(visibleCases[position - 1].caseId) : undefined}
+                next={position + 1 < visibleCases.length ? () => chooseCase(visibleCases[position + 1].caseId) : undefined}
+                autoReproduce={autoReproduce && detailCaseId === selectedCase.caseId}
                 onClose={() => setDetailCaseId(null)}
                 onRefresh={() => void loadFullRun(run.id)}
               />
@@ -594,10 +665,28 @@ export function App() {
         </div>
       </div>
 
-      {profilesOpen && run && (
+      {projectDialog && (
+        <ProjectDialog
+          project={projectDialog === 'edit' ? current : undefined}
+          existing={projects}
+          onClose={() => setProjectDialog(null)}
+          onSave={data => {
+            setProjectDialog(null);
+            if (data.activeProjectId) showProject(data.activeProjectId, data);
+          }}
+        />
+      )}
+      {profilesOpen && project && envUrl && (
         <ProfilesDialog
-          projectId={run.project}
-          url={run.url}
+          key={project + envUrl}
+          projectId={project}
+          url={current?.activeUrl || current?.urls[0] || envUrl}
+          urls={current?.urls || [envUrl]}
+          onUrlChange={async url => {
+            const data = await api.selectProject(project, url);
+            setAccountLabel('Choose account');
+            setCatalog(data);
+          }}
           onClose={() => setProfilesOpen(false)}
           onAccountChanged={(label) => setAccountLabel(label)}
         />

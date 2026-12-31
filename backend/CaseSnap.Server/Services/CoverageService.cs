@@ -33,6 +33,8 @@ internal static class CoverageService
                 throw new DomainValidationException("Coverage revision must match the run revision.", 409);
             if (request.MeasuredAt is null || request.MeasurementScope is not ("project" or "changed_files" or "changed_lines"))
                 throw new DomainValidationException("Measurement time and scope required.");
+            if (request.MeasurementScope == "changed_lines" && string.IsNullOrWhiteSpace(request.BaseRevision))
+                throw new DomainValidationException("A baseRevision is required for changed_lines coverage.");
             if (request.MeasuredAt < run.Coverage?.MeasuredAt)
                 throw new DomainValidationException("An updated measurement already exists.", 409);
             CheckLabel(request.SourceTool);
